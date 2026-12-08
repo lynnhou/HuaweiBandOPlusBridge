@@ -20,6 +20,7 @@
         android:label="@string/app_name"
         android:theme="@style/Theme.MaterialComponents.DayNight"
         android:supportsRtl="true"
+        android:forceQueryable="true"
         tools:targetApi="36">
 
         <activity
@@ -35,7 +36,8 @@
         <service
             android:name=".service.HuaweiBandService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice" />
+            android:foregroundServiceType="connectedDevice"
+            android:stopWithTask="false" />
 
         <receiver
             android:name=".service.BootReceiver"
@@ -45,16 +47,33 @@
             </intent-filter>
         </receiver>
 
+        <!-- ContentProvider: Health queue bridge -->
+        <provider
+            android:name=".integration.HealthQueueProvider"
+            android:authorities="io.github.huaweiband2oplus.bridge.health"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
+        <!-- ContentProvider: Device card bridge -->
+        <provider
+            android:name=".integration.DeviceCardProvider"
+            android:authorities="io.github.huaweiband2oplus.bridge.devicecard"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+
         <!-- Xposed module metadata -->
         <meta-data
             android:name="xposedmodule"
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="华为手环9 桥接 OPPO 健康 — 步数/心率/睡眠同步" />
+            android:value="华为手环9 健康数据桥接到 OPPO 健康 — 步数/心率/睡眠同步" />
         <meta-data
             android:name="xposedminversion"
             android:value="102" />
+        <meta-data
+            android:name="xposedscope"
+            android:value="com.heytap.health;com.heytap.mydevices" />
 
     </application>
 </manifest>

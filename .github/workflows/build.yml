@@ -28,7 +28,35 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build with Gradle
-        run: ./gradlew :app:assembleDebug
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Merge Xposed metadata into APK
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          XPOSED="app/src/main/META-INF/xposed"
+          TMP="app/build/outputs/apk/debug/app-debug-tmp.apk"
+          EXTRACT="app/build/xposed-extract"
+          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+
+          rm -rf "$EXTRACT" && mkdir -p "$EXTRACT" && rm -f "$TMP"
+          unzip -q -o "$APK" -d "$EXTRACT"
+          rm -rf "$EXTRACT/META-INF/xposed"
+          rm -f "$EXTRACT/META-INF/MANIFEST.MF" "$EXTRACT/META-INF"/*.SF "$EXTRACT/META-INF"/*.RSA "$EXTRACT/META-INF"/*.DSA
+          mkdir -p "$EXTRACT/META-INF/xposed"
+          cp "$XPOSED/module.prop" "$EXTRACT/META-INF/xposed/"
+          cp "$XPOSED/java_init.list" "$EXTRACT/META-INF/xposed/"
+          cd "$EXTRACT" && zip -q -r "$TMP" . && cd ..
+
+          "$BUILD_TOOLS/zipalign" -f 4 "$TMP" "$APK-aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign --ks-pass pass:android --ks debug.keystore --out "$APK" "$APK-aligned.apk"
+          rm -f "$APK-aligned.apk" "$TMP"
+          rm -rf "$EXTRACT"
+
+      - name: Verify APK
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$APK"
+          unzip -l "$APK" | grep xposed
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
