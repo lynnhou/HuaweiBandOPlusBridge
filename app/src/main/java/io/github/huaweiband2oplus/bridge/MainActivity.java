@@ -2,6 +2,7 @@ package io.github.huaweiband2oplus.bridge;
 
 import android.Manifest;
 import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -16,8 +17,12 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
+import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
+import io.github.huaweiband2oplus.bridge.oppo.data.HuaweiDeviceFamilies;
 import io.github.huaweiband2oplus.bridge.oppo.data.ModuleReceiptStore;
 
 /** Permission gate, service control, status display and environment diagnostics. */
@@ -51,6 +56,10 @@ public class MainActivity extends AppCompatActivity {
             intent.setData(Uri.parse("package:" + getPackageName()));
             try { startActivity(intent); }
             catch (Throwable ignored) { Toast.makeText(this, "请手动将该应用加入电池优化白名单", Toast.LENGTH_LONG).show(); }
+        });
+        findViewById(R.id.btn_bluetooth).setOnClickListener(v -> {
+            try { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
+            catch (Throwable ignored) { Toast.makeText(this, "请到系统设置中配对华为手表/手环", Toast.LENGTH_LONG).show(); }
         });
         refresh();
     }
@@ -152,8 +161,32 @@ public class MainActivity extends AppCompatActivity {
 
         try {
             BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
-            if (adapter == null) sb.append("○ 蓝牙：不可用\n");
-            else sb.append(adapter.isEnabled() ? "● 蓝牙：已开启\n" : "○ 蓝牙：未开启\n");
+            if (adapter == null) {
+                sb.append("○ 蓝牙：不可用\n");
+            } else {
+                sb.append(adapter.isEnabled() ? "● 蓝牙：已开启\n" : "○ 蓝牙：未开启\n");
+                if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
+                        == PackageManager.PERMISSION_GRANTED) {
+                    Set<BluetoothDevice> bonded = adapter.getBondedDevices();
+                    List<String> wearables = new ArrayList<>();
+                    if (bonded != null) {
+                        for (BluetoothDevice device : bonded) {
+                            String name;
+                            try { name = device.getName(); } catch (Throwable ignored) { continue; }
+                            if (BandCatalog.looksLikeBand(name)) {
+                                wearables.add(BandCatalog.normalize(name) + " · "
+                                        + HuaweiDeviceFamilies.describe(name));
+                            }
+                        }
+                    }
+                    if (wearables.isEmpty()) {
+                        sb.append("○ 系统蓝牙：未配对华为穿戴（GT/WATCH 类需先配对）\n");
+                    } else {
+                        sb.append("● 系统已配对华为穿戴 ").append(wearables.size()).append(" 台：\n");
+                        for (String item : wearables) sb.append("   · ").append(item).append("\n");
+                    }
+                }
+            }
         } catch (Throwable ignored) {
             sb.append("○ 蓝牙：状态未知（需蓝牙权限）\n");
         }

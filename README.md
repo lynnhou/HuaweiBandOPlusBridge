@@ -14,6 +14,34 @@ OPPO 健康。**不需要华为运动健康在后台运行**，手环通知、�
 | OPPO 健康写入 Hook | `Miband-OPlusBridge-fly`（AGPL-3.0） | 反射写入 OPPO 健康表 1001（分钟明细）、1002（日汇总）、1008（心率）、1014（血氧）、睡眠表；首页缓存同步；设备空间卡片 |
 | 模块注册 | 本项目修正 | 使用 libxposed API 102 的 `META-INF/xposed/{module.prop,java_init.list,scope.list}`，由 AGP 直接打包，不再做 APK 二次解包重签 |
 
+## 参考实现研究（H2O / Miband-OPlusBridge 家族）
+
+用户提供的 `H2OBridge.apk` 是 `io.github.miam1ku.mibandoplusbridge` 的一个成熟分支，教程验证组合为
+一加 Ace 5 Pro / ColorOS 15 / HUAWEI WATCH GT 3。反编译与源码核对结论：
+
+| 维度 | 参考实现 | 本项目 |
+|---|---|---|
+| 连接链路 | 系统蓝牙配对 + BR/EDR RFCOMM（手表）；认证后由前台服务续连 | BLE 私有通道 `FE86/FE01/FE02` + HiChain 认证 |
+| 设备家族 | `GT_CLASSIC` / `WATCH_HARMONY` / `BAND_LITE` / `GENERIC`，按家族决定认证与能力位 | 按协议能力探测，型号表覆盖 Band 2–11、GT 2–7、Watch 3–6、FIT、Ultimate |
+| 环境前提 | Android 15+、Root、LSPosed API 102、冻结/卸载华为运动健康、系统蓝牙配对后重启一次 | 同样需要独占 BLE；Android 8+ 可编译，实际 Hook 以 ColorOS 15 验证组合为准 |
+| 写入 OPPO 健康 | Hook `com.heytap.health` / `com.heytap.mydevices`，设备空间与 OPPO 健康双卡片 | 同样的 Hook 层（来自 Miband-OPlusBridge-fly），写入步数/心率/血氧/睡眠 |
+| 配对体验 | 列出系统已配对华为设备，手表端确认绑定 | 诊断区列出已配对设备与家族，并提示先在系统蓝牙配对 |
+
+参考实现的源码仓库是 [MiaM1ku/Miband-OPlusBridge](https://github.com/MiaM1ku/Miband-OPlusBridge)（AGPL-3.0），
+但公开主线只含小米穿戴；H2O 分支未公开源码，其华为 BR 协议栈通过 APK 反编译核对。
+
+### 3.1.0 借鉴改进
+
+- 设备目录改为华为命名/分类：GT/WATCH/Ultimate 走设备空间 WATCH 卡片，Band/FIT 走 WRISTBAND 卡片；
+  OPPO 健康记录沿用参考实现已验证的 `Band` 类目。
+- 新增设备家族识别（`HuaweiDeviceFamilies`），在界面显示家族与链路提示。
+- 环境诊断新增「系统已配对华为穿戴」清单，并提供系统蓝牙设置快捷入口。
+- LSPosed 作用域补充 `com.coloros.alarmclock`；模块声明 `autoHotReload=true`。
+- 使用说明补充 Android 15 / Root / 系统蓝牙配对 / 首次重启等参考实现明确要求的前置条件。
+
+> 说明：参考实现为手表提供 RFCOMM 链路；本项目继续使用已验证的 BLE 链路。Band 2–11 等 BLE 设备
+> 走本 App；若你使用 GT/WATCH 系列且本 App 无法建链，请参考实现 APK 作为已验证方案。
+
 ## 环境要求（很重要）
 
 - **LSPosed 2.2.0+（实现 libxposed API 102）或 Vector**。旧版 LSPosed 不认识 API 102 模块，
