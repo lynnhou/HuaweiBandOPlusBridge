@@ -1,8 +1,6 @@
 package io.github.huaweiband2oplus.bridge;
 
 import android.Manifest;
-import android.bluetooth.BluetoothAdapter;
-import android.bluetooth.BluetoothDevice;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -30,10 +28,8 @@ import androidx.core.view.WindowInsetsControllerCompat;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
-import io.github.huaweiband2oplus.bridge.oppo.data.HuaweiDeviceFamilies;
 import io.github.huaweiband2oplus.bridge.oppo.data.ModuleReceiptStore;
 
 /** Permission gate, service control, visual status dashboard and environment diagnostics. */
@@ -59,6 +55,8 @@ public class MainActivity extends AppCompatActivity {
     private TextView metricLast;
     private TextView startButton;
     private LinearLayout diagContainer;
+    /** Null until the (off-main-thread) su probe finishes. Never block the UI on Root. */
+    private Boolean rootAvailable;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -67,6 +65,10 @@ public class MainActivity extends AppCompatActivity {
         setupImmersive();
         setupButtons();
         refresh();
+        RootEnhancer.probeAsync((root, lines) -> runOnUiThread(() -> {
+            rootAvailable = root;
+            refresh();
+        }));
     }
 
     @Override protected void onResume() {
@@ -150,14 +152,75 @@ public class MainActivity extends AppCompatActivity {
             try { startActivity(intent); }
             catch (Throwable ignored) { Toast.makeText(this, "请手动将 O2O 加入电池优化白名单", Toast.LENGTH_LONG).show(); }
         });
-        findViewById(R.id.btn_bluetooth).setOnClickListener(v -> {
-            try { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
-            catch (Throwable ignored) { Toast.makeText(this, "请到系统设置中配对华为手表/手环", Toast.LENGTH_LONG).show(); }
-        });
+        findViewById(R.id.btn_root).setOnClickListener(v -> showRootDialog());
         findViewById(R.id.btn_notify).setOnClickListener(v -> {
             try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
             catch (Throwable ignored) { Toast.makeText(this, "请在系统设置中开启 O2O 的「通知使用权」", Toast.LENGTH_LONG).show(); }
         });
+    }
+
+    // ---------------------------------------------------------------------
+    // Optional Root enhancements. Every action is best-effort and runs off the
+    // main thread; a missing / denied su never affects normal non-root bridging.
+    // ---------------------------------------------------------------------
+
+    private interface RootAction {
+        void run(RootEnhancer.Callback callback);
+    }
+
+    private void showRootDialog() {
+        CharSequence[] items = {
+                getString(R.string.root_action_setup),
+                getString(R.string.root_action_freeze),
+                getString(R.string.root_action_uninstall),
+                getString(R.string.root_action_restore),
+                getString(R.string.root_action_restart)
+        };
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.root_dialog_title)
+                .setMessage(R.string.root_dialog_msg)
+                .setItems(items, (dialog, which) -> {
+                    switch (which) {
+                        case 0 -> runRootAction(cb -> RootEnhancer.setupAsync(this, cb));
+                        case 1 -> runRootAction(cb -> RootEnhancer.freezeHuaweiAsync(cb));
+                        case 2 -> confirmUninstallHuawei();
+                        case 3 -> runRootAction(cb -> RootEnhancer.restoreHuaweiAsync(cb));
+                        case 4 -> runRootAction(cb -> RootEnhancer.restartHealthAsync(this, cb));
+                        default -> { }
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void confirmUninstallHuawei() {
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.root_confirm_uninstall)
+                .setMessage(R.string.root_confirm_uninstall_msg)
+                .setPositiveButton(android.R.string.ok,
+                        (d, w) -> runRootAction(cb -> RootEnhancer.uninstallHuaweiAsync(cb)))
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    /** Progress dialog, then the command output, always delivered on the UI thread. */
+    private void runRootAction(RootAction action) {
+        AlertDialog progress = new AlertDialog.Builder(this)
+                .setTitle(R.string.root_result_title)
+                .setMessage(R.string.root_working)
+                .setCancelable(false)
+                .show();
+        action.run((root, lines) -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            try { progress.dismiss(); } catch (Throwable ignored) { }
+            rootAvailable = root;
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.root_result_title)
+                    .setMessage(String.join("\n", lines))
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show();
+            refresh();
+        }));
     }
 
     /**
@@ -401,19 +464,22 @@ public class MainActivity extends AppCompatActivity {
                 getString(oppo ? R.string.diag_installed : R.string.diag_not_installed),
                 chipText(oppo ? STATE_OK : STATE_OFF)));
 
-        // Huawei Health (an installed one competes for BLE)
+        // Huawei Health (an installed one competes for BLE). Directly uninstalling it is
+        // the only supported path: this bridge never uses system Bluetooth pairing.
         boolean huawei = installed(HUAWEI_HEALTH);
         rows.add(new DiagRow(huawei ? STATE_WARN : STATE_OK, R.drawable.ic_link,
                 getString(R.string.diag_huawei_health),
-                getString(huawei ? R.string.diag_huawei_hint : R.string.diag_not_installed),
+                getString(huawei ? R.string.diag_huawei_hint : R.string.diag_huawei_absent),
                 chipText(huawei ? STATE_WARN : STATE_OK)));
 
-        // Bluetooth + bonded Huawei wearables
+        // Bluetooth adapter state only. Bonded-device enumeration is deliberately NOT shown:
+        // the system pairing list never contains a bridge-owned band, so that diagnostic
+        // was meaningless (and led users to the wrong Settings page).
         int btState = STATE_OFF;
         String btDesc = getString(R.string.diag_bluetooth_na);
-        List<String> wearables = new ArrayList<>();
         try {
-            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            android.bluetooth.BluetoothAdapter adapter =
+                    android.bluetooth.BluetoothAdapter.getDefaultAdapter();
             if (adapter == null) {
                 btDesc = getString(R.string.diag_bluetooth_na);
             } else if (!adapter.isEnabled()) {
@@ -421,20 +487,6 @@ public class MainActivity extends AppCompatActivity {
             } else {
                 btState = STATE_OK;
                 btDesc = getString(R.string.diag_bluetooth_on);
-                if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
-                        == PackageManager.PERMISSION_GRANTED) {
-                    Set<BluetoothDevice> bonded = adapter.getBondedDevices();
-                    if (bonded != null) {
-                        for (BluetoothDevice d : bonded) {
-                            String name;
-                            try { name = d.getName(); } catch (Throwable ignored) { continue; }
-                            if (BandCatalog.looksLikeBand(name)) {
-                                wearables.add(BandCatalog.normalize(name) + " · "
-                                        + HuaweiDeviceFamilies.describe(name));
-                            }
-                        }
-                    }
-                }
             }
         } catch (Throwable ignored) {
             btDesc = getString(R.string.diag_bluetooth_unknown);
@@ -451,23 +503,32 @@ public class MainActivity extends AppCompatActivity {
         rows.add(new DiagRow(permState, R.drawable.ic_link,
                 getString(R.string.diag_perm), permDesc, chipText(permState)));
 
-        String bondedDesc;
-        int bondedState;
-        if (wearables.isEmpty()) {
-            bondedState = STATE_OFF;
-            bondedDesc = getString(R.string.diag_bonded_none);
-        } else {
-            bondedState = STATE_OK;
-            StringBuilder sb = new StringBuilder(
-                    getString(R.string.diag_bonded_count, wearables.size())).append(" · ");
-            for (int i = 0; i < wearables.size(); i++) {
-                if (i > 0) sb.append("；");
-                sb.append(wearables.get(i));
-            }
-            bondedDesc = sb.toString();
-        }
-        rows.add(new DiagRow(bondedState, R.drawable.ic_device,
-                getString(R.string.diag_bonded), bondedDesc, chipText(bondedState)));
+        // Root is optional. The su probe is async, so show a neutral "detecting" row
+        // until it answers - never block the UI thread on a shell command.
+        int rootState = Boolean.TRUE.equals(rootAvailable) ? STATE_OK : STATE_OFF;
+        String rootDesc = rootAvailable == null ? getString(R.string.diag_initial)
+                : getString(rootState == STATE_OK ? R.string.diag_root_ok : R.string.diag_root_off);
+        rows.add(new DiagRow(rootState, R.drawable.ic_shield,
+                getString(R.string.diag_root), rootDesc, chipText(rootState)));
+
+        // Multi-day forecast cache, fetched independently of OPPO Health's weather cloud.
+        long forecastAt = OpenMeteoWeather.updatedAt(this);
+        boolean forecastReady = forecastAt > 0;
+        String forecastDesc = getString(forecastReady
+                ? R.string.diag_forecast_ok : R.string.diag_forecast_pending);
+        String city = OpenMeteoWeather.city(this);
+        if (forecastReady && city != null && !city.isEmpty()) forecastDesc += " · " + city;
+        rows.add(new DiagRow(forecastReady ? STATE_OK : STATE_WARN, R.drawable.ic_cloud,
+                getString(R.string.diag_forecast), forecastDesc,
+                chipText(forecastReady ? STATE_OK : STATE_WARN)));
+
+        // Workout segments recognised from minute steps + heart rate and written to Health.
+        int workouts = BridgePrefs.workouts(this);
+        rows.add(new DiagRow(workouts > 0 ? STATE_OK : STATE_OFF, R.drawable.ic_pulse,
+                getString(R.string.diag_workouts),
+                workouts > 0 ? getString(R.string.diag_workouts_count, workouts)
+                        : getString(R.string.diag_workouts_none),
+                chipText(workouts > 0 ? STATE_OK : STATE_OFF)));
 
         // Notification access
         boolean notify = notificationAccessEnabled();
@@ -475,11 +536,6 @@ public class MainActivity extends AppCompatActivity {
                 getString(R.string.diag_notify),
                 getString(notify ? R.string.diag_notify_ok : R.string.diag_notify_off),
                 chipText(notify ? STATE_OK : STATE_WARN)));
-
-        // Weather
-        rows.add(new DiagRow(STATE_OK, R.drawable.ic_cloud,
-                getString(R.string.diag_weather), getString(R.string.diag_weather_info),
-                chipText(STATE_OK)));
 
         // Data link stage / error
         String stage = BridgePrefs.stage(this);

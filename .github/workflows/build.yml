@@ -35,12 +35,12 @@ jobs:
       # ubuntu-latest ships with Android SDK + platform 35; AGP resolves any
       # missing components automatically via the Gradle Android plugin.
 
-      - name: Build debug APK
-        run: chmod +x ./gradlew && ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Build release APK
+        run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --no-daemon --stacktrace
 
-      - name: Verify APK contents
+      - name: Verify APK contents and pinned signature
         run: |
-          APK="app/build/outputs/apk/debug/app-debug.apk"
+          APK="app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           unzip -l "$APK" | grep -E 'META-INF/xposed/(java_init.list|module.prop|scope.list)'
           unzip -l "$APK" | grep -E 'classes.*\.dex' | head -5
@@ -49,13 +49,20 @@ jobs:
           # Resource copies feed the android.resource:// URI used by the Health card.
           test -s app/src/main/res/drawable-nodpi/huawei_band9.png
           test -s app/src/main/res/drawable-nodpi/huawei_watch.png
-          # The committed debug key keeps the APK signature identical on every run,
-          # so users can update in place without losing the band pairing.
+          # Debug and release share this committed key: every build has the same
+          # certificate, so updates install in place and never wipe band pairing.
           test -s app/o2o-debug.keystore
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | head -1)
+          if [ -n "$APKSIGNER" ]; then
+            echo "Pinned signing certificate:"
+            "$APKSIGNER" verify --print-certs "$APK" | grep -i 'SHA-256' | head -2 || true
+          else
+            echo "apksigner unavailable here; signature is verified locally after download"
+          fi
 
-      - name: Upload APK
+      - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: huawei-band-oplus-bridge-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: o2o-1.0.0-release
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

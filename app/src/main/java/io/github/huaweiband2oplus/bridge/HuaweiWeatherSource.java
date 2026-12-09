@@ -8,13 +8,19 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Weather hand-off from OPPO Health to the Huawei band.
+ * Weather hand-off from OPPO Health to the Huawei band, with an independent forecast fallback.
  *
  * <p>The LSPosed hook in {@code com.heytap.health} watches
  * {@code WeatherSnapshotProvider.URI}. Calling {@code requestRefresh} makes it fetch a fresh
  * snapshot from the Health app's own weather cloud and publish it back into our provider.
  * {@link #read(Context)} converts that snapshot into the Open-Meteo-shaped JSON expected by
  * bandcore's {@code WeatherSync}: WMO condition codes, Celsius, seconds for timestamps.</p>
+ *
+ * <p>On many ColorOS builds that snapshot contains <b>only current conditions</b> — the
+ * daily / hourly arrays are empty, so the band's swipe-down "next days" page stays blank.
+ * {@link OpenMeteoWeather} supplies a real 7-day + 24-hour forecast independently; this class
+ * merges it in whenever the Health snapshot is short, and can even serve as the sole source
+ * when the Health weather cloud is unavailable.</p>
  */
 public final class HuaweiWeatherSource {
     private static final String TAG = "HuaweiOplusBridge";
@@ -34,23 +40,84 @@ public final class HuaweiWeatherSource {
         } catch (Throwable failure) {
             Log.w(TAG, "weather refresh request failed: " + failure);
         }
+        // Kick the independent forecast source too (non-blocking, TTL-guarded).
+        try {
+            OpenMeteoWeather.prefetch(context, OpenMeteoWeather.city(context));
+        } catch (Throwable ignored) { }
+    }
+
+    /** Ask only the independent forecast source to refresh. */
+    public static void refreshForecast(Context context) {
+        try {
+            OpenMeteoWeather.prefetch(context, OpenMeteoWeather.city(context));
+        } catch (Throwable ignored) { }
     }
 
     /** Current snapshot in bandcore WeatherSync format, or null when there is nothing usable. */
     public static JSONObject read(Context context) {
+        JSONObject health = null;
+        String city = "";
         try {
             Bundle response = context.getApplicationContext().getContentResolver()
                     .call(android.net.Uri.parse(URI), "getSnapshot", null, null);
-            if (response == null) return null;
-            long updated = response.getLong("updatedAtMs", 0L);
-            if (updated <= 0 || System.currentTimeMillis() - updated > MAX_AGE_MS) return null;
-            String json = response.getString("snapshot", "");
-            if (json.isEmpty()) return null;
-            return convert(new JSONObject(json));
+            if (response != null) {
+                long updated = response.getLong("updatedAtMs", 0L);
+                String json = response.getString("snapshot", "");
+                if (updated > 0 && System.currentTimeMillis() - updated <= MAX_AGE_MS && !json.isEmpty()) {
+                    JSONObject raw = new JSONObject(json);
+                    city = raw.optString("cityName", raw.optString("locationName", ""));
+                    health = convert(raw);
+                }
+            }
         } catch (Throwable failure) {
             Log.w(TAG, "weather snapshot read failed: " + failure);
-            return null;
         }
+
+        // The city from the Health snapshot is the best geocoding hint for the built-in source.
+        try {
+            OpenMeteoWeather.prefetch(context, city);
+        } catch (Throwable ignored) { }
+        JSONObject forecast = OpenMeteoWeather.read(context);
+
+        if (health == null) {
+            // Health cloud unavailable / expired: the built-in forecast still gives the band
+            // current conditions AND the next days, instead of leaving weather entirely blank.
+            return forecast;
+        }
+        if (forecast == null) return health;
+        return merge(health, forecast);
+    }
+
+    /** Prefer the Health current conditions; fill missing / short forecast arrays from Open-Meteo. */
+    private static JSONObject merge(JSONObject health, JSONObject forecast) {
+        try {
+            JSONArray days = health.optJSONArray("daily");
+            JSONArray hours = health.optJSONArray("hourly");
+            JSONArray fDays = forecast.optJSONArray("daily");
+            JSONArray fHours = forecast.optJSONArray("hourly");
+            if (fDays != null && (days == null || days.length() < 3)) health.put("daily", fDays);
+            if (fHours != null && (hours == null || hours.length() < 6)) health.put("hourly", fHours);
+
+            JSONObject today = health.optJSONObject("today");
+            JSONObject fToday = forecast.optJSONObject("today");
+            if (today != null && fToday != null) {
+                if (!today.has("max") && fToday.has("max")) today.put("max", fToday.get("max"));
+                if (!today.has("min") && fToday.has("min")) today.put("min", fToday.get("min"));
+            }
+            JSONObject cur = health.optJSONObject("cur");
+            JSONObject fCur = forecast.optJSONObject("cur");
+            if (cur != null && fCur != null) {
+                for (String key : new String[]{"temp", "code", "hum", "feel", "wind", "dir", "uv"}) {
+                    if (!cur.has(key) && fCur.has(key)) cur.put(key, fCur.get(key));
+                }
+            }
+            if (!health.has("loc") || health.optString("loc", "").isEmpty()) {
+                health.put("loc", forecast.optString("loc", ""));
+            }
+        } catch (Throwable failure) {
+            Log.w(TAG, "weather merge failed: " + failure);
+        }
+        return health;
     }
 
     private static JSONObject convert(JSONObject s) throws Exception {

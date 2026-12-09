@@ -42,7 +42,7 @@ public final class HealthBridge {
 
     /** One sync round, kept visible in the UI so a broken data plane is never silent again. */
     private static final class Stats {
-        int samples, nights, written, duplicates, failed;
+        int samples, nights, written, duplicates, failed, workouts;
         String firstError;
     }
 
@@ -115,6 +115,7 @@ public final class HealthBridge {
                 }
             }
             syncSleep(context, store, deviceId, session, stats);
+            syncWorkouts(context, store, deviceId, samples, stats);
 
             if (stats.written > 0) notifyHook(context);
             String friendly = friendlyModel(session);
@@ -237,6 +238,42 @@ public final class HealthBridge {
         } catch (Throwable failure) {
             Log.w(TAG, "sleep sync failed", failure);
             if (stats.firstError == null) stats.firstError = "睡眠：" + failure.getClass().getSimpleName();
+        }
+    }
+
+    /**
+     * Turn sustained step / heart-rate windows into OPPO sport rows.
+     *
+     * <p>The Huawei workout-file protocol is not implemented in bandcore, so this is a
+     * documented fallback derived from real minute data (see {@link WorkoutDetector}).
+     * The resulting {@code sport_session} records are consumed by {@code OHealthSportWriter}
+     * and written into OPPO Health's {@code DBOneTimeSport} table (1004), which is what the
+     * "运动" page and third-party step rankings read.</p>
+     */
+    private static void syncWorkouts(Context context, HealthRecordStore store, String deviceId,
+            JSONObject samples, Stats stats) {
+        try {
+            String zone = ZoneId.systemDefault().getId();
+            for (WorkoutDetector.Session w : WorkoutDetector.detect(samples, System.currentTimeMillis())) {
+                String recordId = deviceId + ":sport_session:" + w.startMs + ":continuous";
+                // A stable 64-hex fingerprint makes repeat rounds idempotent while still
+                // allowing the same window to be revised if the band reports more steps.
+                String fp = fingerprint(deviceId, "sport_session", w.startMs, w.endMs,
+                        w.steps, w.mode + ":" + w.durationSec, null);
+                JSONObject item = w.toMeasurementJson(deviceId, zone, fp);
+                Measurement measurement = Measurement.fromJson(item);
+                HealthRecordStore.EnqueueResult result = store.enqueueMeasurement(measurement);
+                if (result.added()) {
+                    stats.written++;
+                    stats.workouts++;
+                } else {
+                    stats.duplicates++;
+                }
+            }
+            BridgePrefs.setWorkouts(context, stats.workouts);
+        } catch (Throwable failure) {
+            Log.w(TAG, "workout sync failed: " + failure);
+            if (stats.firstError == null) stats.firstError = "运动：" + failure.getClass().getSimpleName();
         }
     }
 

@@ -34,6 +34,8 @@ public final class BandSyncService extends Service {
     private static final String CHANNEL = "band_bridge";
     private static final long SCAN_HINT_MS = 45_000L;
     private static final long WEATHER_PERIOD_MS = 30L * 60_000L;
+    /** Keep the host's device card fresh so its silent-timeout grace never flips it to 已断开. */
+    private static final long LINK_HEARTBEAT_MS = 20_000L;
     private static final Uri WEATHER_UPDATED = Uri.parse(
             "content://io.github.huaweiband2oplus.bridge.oppo.weather/snapshot");
 
@@ -75,7 +77,44 @@ public final class BandSyncService extends Service {
         } catch (Throwable ignored) { }
         registerWeatherObserver();
         scheduleWeather(60_000L);
+        // Warm the independent multi-day forecast early (city is picked up from the Health
+        // snapshot on the first weather read; this call retries with the cached city).
+        try { HuaweiWeatherSource.refreshForecast(getApplicationContext()); }
+        catch (Throwable ignored) { }
+        scheduleHeartbeat(0L);
     }
+
+    /**
+     * The host device-tab controller treats a snapshot older than ~25 s as "offline". The bridge
+     * provider answers on demand, but preference pages and third-party bindings often read a
+     * cached copy. Refreshing the connected flag + timestamp on a short interval keeps those
+     * pages from showing 已与设备断开连接 while the band is actually streaming data.
+     */
+    private void scheduleHeartbeat(long delayMs) {
+        if (hintHandler == null) return;
+        hintHandler.removeCallbacks(linkHeartbeat);
+        hintHandler.postDelayed(linkHeartbeat, delayMs);
+    }
+
+    private final Runnable linkHeartbeat = new Runnable() {
+        @Override public void run() {
+            if (!running) return;
+            BandSession s = session;
+            boolean ready = s != null && s.isReady();
+            try {
+                LocalPrefs state = LocalPrefs.open(getApplicationContext(), "band-state");
+                if (state.getBoolean("registered", false)) {
+                    state.edit()
+                            .putBoolean("connected", ready)
+                            .putLong("lastUpdateMs", System.currentTimeMillis())
+                            .commit();
+                    getContentResolver().notifyChange(android.net.Uri.parse(
+                            "content://io.github.huaweiband2oplus.bridge.oppo.devices/bandDisplay"), null);
+                }
+            } catch (Throwable ignored) { }
+            hintHandler.postDelayed(this, LINK_HEARTBEAT_MS);
+        }
+    };
 
     /** Single periodic weather refresh; replaces any pending tick. */
     private void scheduleWeather(long delayMs) {
@@ -142,29 +181,33 @@ public final class BandSyncService extends Service {
     private final Runnable weatherTick = () -> {
         if (!running) return;
         HuaweiWeatherSource.requestRefresh(BandSyncService.this);
+        HuaweiWeatherSource.refreshForecast(BandSyncService.this);
         BandSession s = session;
         if (s != null && s.isReady()) s.weatherChanged();
         scheduleWeather(WEATHER_PERIOD_MS);
     };
 
+    private final Runnable scanHintTick = () -> {
+        if (running && session != null && !session.isReady()
+                && System.currentTimeMillis() - scanStartAt >= SCAN_HINT_MS) {
+            String hint = "一直搜不到手环：请确认已卸载华为运动健康、蓝牙已开启，然后回来重试";
+            BridgePrefs.setStatus(this, hint);
+            notifyStatus(hint);
+        }
+    };
+
     private void scheduleScanHint() {
         if (hintHandler == null) return;
-        hintHandler.removeCallbacksAndMessages(null);
-        hintHandler.postDelayed(() -> {
-            if (running && session != null && !session.isReady()
-                    && System.currentTimeMillis() - scanStartAt >= SCAN_HINT_MS) {
-                String hint = "一直搜不到手环：请先打开华为运动健康 → 断开/删除手环，"
-                        + "并关闭它的「附近设备」权限，然后回来重试";
-                BridgePrefs.setStatus(this, hint);
-                notifyStatus(hint);
-            }
-        }, SCAN_HINT_MS);
-        // Keep the periodic weather refresh alive across the scan hint reset.
+        // Remove only this callback. A blanket removeCallbacksAndMessages(null) also killed
+        // the link heartbeat and the weather tick on every reconnect.
+        hintHandler.removeCallbacks(scanHintTick);
+        hintHandler.postDelayed(scanHintTick, SCAN_HINT_MS);
         scheduleWeather(WEATHER_PERIOD_MS);
     }
 
     private void cancelScanHint() {
-        if (hintHandler != null) hintHandler.removeCallbacksAndMessages(null);
+        if (hintHandler != null) hintHandler.removeCallbacks(scanHintTick);
+        scheduleHeartbeat(0L);
         scheduleWeather(WEATHER_PERIOD_MS);
     }
 
@@ -197,6 +240,9 @@ public final class BandSyncService extends Service {
                                 s.syncNow();
                                 s.weatherChanged();
                                 HuaweiWeatherSource.requestRefresh(BandSyncService.this);
+                                HuaweiWeatherSource.refreshForecast(BandSyncService.this);
+                                // Publish "connected" immediately, not up to 20 s later.
+                                scheduleHeartbeat(0L);
                             });
                             yield "手环已连接，数据同步中";
                         }

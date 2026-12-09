@@ -119,6 +119,13 @@ public final class BridgePrefs {
                 .apply();
     }
 
+    /** Number of workout sessions recognised in the most recent sync round. */
+    public static void setWorkouts(Context context, int count) {
+        prefs(context).edit().putInt("workouts", count).apply();
+    }
+
+    public static int workouts(Context context) { return prefs(context).getInt("workouts", 0); }
+
     public static String device(Context context) {
         return prefs(context).getString("device", "");
     }

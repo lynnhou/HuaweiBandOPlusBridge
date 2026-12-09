@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">O2O</string>
     <string name="app_name_full">O2O · 华为穿戴桥接 OPPO 健康</string>
-    <string name="app_description">O2O — 华为穿戴设备系统级桥接到 OPPO 健康（步数 / 心率 / 血氧 / 睡眠 / 通知 / 天气）</string>
+    <string name="app_description">O2O — 华为穿戴设备系统级桥接到 OPPO 健康（步数 / 心率 / 血氧 / 睡眠 / 运动 / 通知 / 天气）</string>
 
     <string name="header_title">O2O</string>
     <string name="header_subtitle">华为穿戴 → OPPO 健康</string>
@@ -24,10 +24,15 @@
     <string name="label_bridge_id">桥接通道</string>
     <string name="label_bridge_id_hint">OPPO 健康绑定标识固定不变，确保更新后不重新配对；原始内部 ID 已隐藏</string>
     <string name="label_metrics">同步概览</string>
+    <string name="metric_types_hint">步数 · 心率 · 血氧 · 睡眠分期 · 运动记录</string>
     <string name="metric_samples">样本格数</string>
+    <string name="metric_samples_types">心率 / 血氧 / 步数</string>
     <string name="metric_nights">睡眠晚数</string>
+    <string name="metric_nights_types">深睡 / 浅睡 / REM</string>
     <string name="metric_pending">待写入</string>
+    <string name="metric_pending_types">队列 / 运动 / 睡眠</string>
     <string name="metric_last">最近数据</string>
+    <string name="metric_last_types">分钟前更新</string>
     <string name="metric_unit_count">条</string>
     <string name="metric_unit_night">晚</string>
     <string name="metric_unit_min">分钟前</string>
@@ -42,15 +47,27 @@
     <string name="btn_start_stop">停止连接</string>
     <string name="btn_battery">电池优化白名单</string>
     <string name="btn_battery_hint">保持后台持续同步</string>
-    <string name="btn_bluetooth">系统蓝牙设置</string>
-    <string name="btn_bluetooth_hint">配对手表 / 手环</string>
     <string name="btn_notify">通知使用权</string>
     <string name="btn_notify_hint">手机通知推送到手环</string>
+    <string name="btn_root">Root 增强</string>
+    <string name="btn_root_hint">一键授权 · 卸载华为健康 · 刷新设备卡</string>
 
     <string name="perm_title">连接权限</string>
     <string name="perm_message">O2O 还需要「%1$s」权限。若系统设置里已显示允许，可直接点「仍要连接」，桥接会按已有配对自动重连。</string>
     <string name="perm_retry">仍要连接</string>
     <string name="perm_settings">去设置</string>
+
+    <string name="root_dialog_title">Root 增强</string>
+    <string name="root_dialog_msg">可选操作，均需已授予 O2O Root 权限。未 Root 时不影响桥接正常使用。\n\n卸载华为运动健康后，手环蓝牙由 O2O 独占，无需再手动断开设备。</string>
+    <string name="root_action_setup">一键授权并优化</string>
+    <string name="root_action_freeze">停用华为运动健康（可逆）</string>
+    <string name="root_action_uninstall">卸载华为运动健康（保留数据）</string>
+    <string name="root_action_restore">恢复华为运动健康</string>
+    <string name="root_action_restart">重启 OPPO 健康并刷新设备卡</string>
+    <string name="root_confirm_uninstall">确定卸载华为运动健康？</string>
+    <string name="root_confirm_uninstall_msg">将卸载 com.huawei.health（保留数据）。卸载后手环只由 O2O 连接，之后如需使用华为运动健康需重新安装。</string>
+    <string name="root_result_title">执行结果</string>
+    <string name="root_working">正在执行，请稍候…</string>
 
     <string name="diag_perm">运行权限</string>
     <string name="diag_perm_ok">附近的设备已授权 · 连接无需定位权限</string>
@@ -65,23 +82,28 @@
     <string name="diag_installed">已安装</string>
     <string name="diag_not_installed">未安装</string>
     <string name="diag_huawei_health">华为运动健康</string>
-    <string name="diag_huawei_hint">会占用手环蓝牙，需二选一</string>
+    <string name="diag_huawei_hint">仍安装 · 建议直接卸载，避免抢占手环蓝牙</string>
+    <string name="diag_huawei_absent">已卸载 · 手环由 O2O 独占</string>
     <string name="diag_bluetooth">蓝牙</string>
-    <string name="diag_bluetooth_on">已开启</string>
+    <string name="diag_bluetooth_on">已开启 · O2O 走 BLE 独占直连</string>
     <string name="diag_bluetooth_off">未开启</string>
     <string name="diag_bluetooth_na">不可用</string>
     <string name="diag_bluetooth_unknown">状态未知（需蓝牙权限）</string>
-    <string name="diag_bonded">已配对华为穿戴</string>
-    <string name="diag_bonded_none">未配对（GT / WATCH 类需先在系统蓝牙配对）</string>
-    <string name="diag_bonded_count">%1$d 台设备</string>
+    <string name="diag_root">Root 权限</string>
+    <string name="diag_root_ok">已获取 · 可用 Root 增强</string>
+    <string name="diag_root_off">未获取 · 非 Root 也可正常桥接</string>
+    <string name="diag_forecast">多日天气</string>
+    <string name="diag_forecast_ok">已缓存 7 天 / 24 小时预报</string>
+    <string name="diag_forecast_pending">等待首次联网获取（联网后自动补齐）</string>
+    <string name="diag_workouts">运动记录</string>
+    <string name="diag_workouts_none">暂无识别到的运动段</string>
+    <string name="diag_workouts_count">本轮识别 %1$d 段 · 已写入 OPPO 健康</string>
     <string name="diag_notify">通知使用权</string>
     <string name="diag_notify_ok">已开启 · 通知会推送到手环</string>
     <string name="diag_notify_off">未开启 · 点上方按钮授权后生效</string>
-    <string name="diag_weather">天气下发</string>
-    <string name="diag_weather_info">连接后由 OPPO 健康提供并自动同步</string>
     <string name="diag_link">数据链路</string>
     <string name="device_badge_watch">手表</string>
     <string name="device_badge_band">手环</string>
 
-    <string name="guide_text">【独占直连】手环同一时间只能被一个 App 连接，需先让它脱离华为运动健康。\n\n① 环境：Android 15+ / ColorOS、已 Root（KernelSU 或 Magisk）、LSPosed API 102。\n\n② 在 LSPosed 启用 O2O，作用域勾选 com.heytap.health、com.heytap.mydevices、com.coloros.alarmclock，重启手机，并打开一次 OPPO 健康让账户被采纳。\n\n③ 华为运动健康 → 设备 → 断开 / 删除手环（不要只退出登录）；无需历史数据可直接卸载。\n\n④ 系统设置 → 应用 → 华为运动健康 → 权限 → 关闭「附近的设备」，防止后台抢连。\n\n⑤ GT / WATCH 类手表先在系统蓝牙中配对；本页「系统蓝牙设置」可快速前往。\n\n⑥ 回到 O2O 点「开始连接手环」，首次配对请在手表 / 手环上确认。\n\n⑦ 数据：步数 / 心率 / 血氧 / 睡眠每分钟拉取并写入 OPPO 健康；上方「同步概览」显示样本、睡眠与队列状态。\n\n⑧ 天气与通知：连接成功后自动请求 OPPO 健康天气刷新（本 App 已不需要定位权限）；点「通知使用权」授权后，微信 / QQ / 短信等即可推送到手环。\n\n⑨ 更新不掉配对：3.4.0 起签名固定，此后覆盖安装或重启后桥接自动恢复，手环无需重新确认配对，OPPO 健康绑定标识与历史数据保持不变。（从旧版首次升级若提示签名冲突，需卸载一次，仅此一次。）</string>
+    <string name="guide_text">【独占直连】华为手环同一时间只能被一个 App 连接。本版直接使用 BLE 私有协议连接，不需要系统蓝牙配对，也不需要华为运动健康。\n\n① 环境：ColorOS 15+ / Android 12+、Root（KernelSU 或 Magisk）、LSPosed API 102。\n\n② 直接卸载「华为运动健康」（本页 Root 增强里可一键完成）。卸载后手环蓝牙不会被抢占，无需手动断开设备、无需关闭任何权限、也无需进系统蓝牙设置配对。\n\n③ 在 LSPosed 启用 O2O，作用域勾选 com.heytap.health、com.heytap.mydevices、com.coloros.alarmclock，重启手机，并打开一次 OPPO 健康让账户被采纳。\n\n④ 回到 O2O 点「开始连接手环」，授予「附近的设备」权限；首次连接按手环屏幕提示确认一次配对。此步之后不再需要任何系统蓝牙设置。\n\n⑤ 建议点「Root 增强 → 一键授权并优化」：自动授予权限、开启通知使用权、允许自启动/关联启动、加入电池白名单。手机通知推送到手环还需要开启「通知使用权」。\n\n⑥ 数据：步数 / 心率 / 血氧 / 睡眠 / 运动记录每分钟拉取并写入 OPPO 健康。天气由 OPPO 健康与内置天气源共同提供，包含当前、逐时与未来 7 天。\n\n⑦ 若 OPPO 健康的「设备偏好设置」或「微信运动」仍提示设备断开 / 无可用设备，点 Root 增强里的「重启 OPPO 健康并刷新设备卡」。这类页面读的是宿主缓存，重启后按最新连接状态重建。\n\n⑧ 运动记录说明：华为原生 workout 文件协议未移植，运动段由分钟步数与心率识别，室内步行会显示为「室内健走」；步数、心率、时长为真实手环数据，距离与卡路里为估算值。\n\n⑨ 更新不掉配对：1.0.0 起正式版使用固定签名，覆盖安装或重启后桥接自动恢复，手环无需重新确认配对，OPPO 健康绑定标识与历史数据保持不变。</string>
 </resources>

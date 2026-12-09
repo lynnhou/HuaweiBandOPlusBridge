@@ -101,6 +101,15 @@ public final class WeatherSync {
                 Weather.WeatherSunMoonSupport.Response r = (Weather.WeatherSunMoonSupport.Response) mp;
                 s.sunRiseSetSupported = r.sunRiseSetSupported; s.moonPhaseSupported = r.moonPhaseSupported;
             } else s.sunRiseSetSupported = true;
+            // Several Huawei firmwares answer the support requests with all-zero capability
+            // bits. WeatherForecastData skips the icon / high-low temperature / hourly temp
+            // fields when those bits are false, which leaves the band's "next days" page
+            // blank even though we send the data. Force the bits on: we are the sender and
+            // these fields are standard, so the band renders them.
+            s.temperatureSupported = true;
+            s.currentTemperatureSupported = true;
+            s.weatherIconSupported = true;
+            s.sunRiseSetSupported = true;
             probe("settings | icon=" + s.weatherIconSupported + " temp=" + s.temperatureSupported + " cur=" + s.currentTemperatureSupported
                     + " wind=" + s.windSupported + " loc=" + s.locationNameSupported + " sun=" + s.sunRiseSetSupported + " uv=" + s.uvIndexSupported);
 

@@ -234,11 +234,19 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="16dp"
-                    android:layout_marginBottom="8dp"
                     android:text="@string/label_metrics"
                     android:textSize="12sp"
                     android:textStyle="bold"
                     android:textColor="@color/text_secondary" />
+                <!-- Explicit data-type hints: the four tiles below are counts, not the values. -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:layout_marginBottom="8dp"
+                    android:text="@string/metric_types_hint"
+                    android:textSize="10sp"
+                    android:textColor="@color/text_tertiary" />
 
                 <!-- 2x2 metric tiles -->
                 <LinearLayout
@@ -287,6 +295,15 @@
                                 android:text="@string/metric_samples"
                                 android:textSize="10sp"
                                 android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="1dp"
+                                android:singleLine="true"
+                                android:ellipsize="end"
+                                android:text="@string/metric_samples_types"
+                                android:textSize="9sp"
+                                android:textColor="@color/text_tertiary" />
                         </LinearLayout>
                     </LinearLayout>
 
@@ -331,6 +348,15 @@
                                 android:text="@string/metric_nights"
                                 android:textSize="10sp"
                                 android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="1dp"
+                                android:singleLine="true"
+                                android:ellipsize="end"
+                                android:text="@string/metric_nights_types"
+                                android:textSize="9sp"
+                                android:textColor="@color/text_tertiary" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
@@ -382,6 +408,15 @@
                                 android:text="@string/metric_pending"
                                 android:textSize="10sp"
                                 android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="1dp"
+                                android:singleLine="true"
+                                android:ellipsize="end"
+                                android:text="@string/metric_pending_types"
+                                android:textSize="9sp"
+                                android:textColor="@color/text_tertiary" />
                         </LinearLayout>
                     </LinearLayout>
 
@@ -426,6 +461,15 @@
                                 android:text="@string/metric_last"
                                 android:textSize="10sp"
                                 android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="1dp"
+                                android:singleLine="true"
+                                android:ellipsize="end"
+                                android:text="@string/metric_last_types"
+                                android:textSize="9sp"
+                                android:textColor="@color/text_tertiary" />
                         </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
@@ -513,7 +557,7 @@
                 </LinearLayout>
 
                 <LinearLayout
-                    android:id="@+id/btn_bluetooth"
+                    android:id="@+id/btn_root"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="9dp"
@@ -526,13 +570,13 @@
                     <FrameLayout
                         android:layout_width="34dp"
                         android:layout_height="34dp"
-                        android:background="@drawable/icon_bg">
+                        android:background="@drawable/icon_bg_warn">
                         <ImageView
                             android:layout_width="20dp"
                             android:layout_height="20dp"
                             android:layout_gravity="center"
-                            android:src="@drawable/ic_bluetooth"
-                            android:contentDescription="@string/btn_bluetooth" />
+                            android:src="@drawable/ic_shield"
+                            android:contentDescription="@string/btn_root" />
                     </FrameLayout>
                     <LinearLayout
                         android:layout_width="0dp"
@@ -543,7 +587,7 @@
                         <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/btn_bluetooth"
+                            android:text="@string/btn_root"
                             android:textSize="14sp"
                             android:textStyle="bold"
                             android:textColor="@color/text_primary" />
@@ -551,7 +595,7 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="1dp"
-                            android:text="@string/btn_bluetooth_hint"
+                            android:text="@string/btn_root_hint"
                             android:textSize="11sp"
                             android:textColor="@color/text_secondary" />
                     </LinearLayout>

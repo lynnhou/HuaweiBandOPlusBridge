@@ -11,17 +11,18 @@ android {
         applicationId 'io.github.huaweiband2oplus.bridge'
         minSdk 26
         targetSdk 35
-        versionCode 7
-        versionName '3.4.0'
+        versionCode 8
+        versionName '1.0.0'
         buildConfigField 'long', 'BETA_EXPIRES_AT_MS', '0L'
     }
 
-    // A committed, FIXED debug signing key. Without this, every GitHub Actions run generates
-    // a fresh ~/.android/debug.keystore, so each APK has a different signature. Users then
-    // cannot update in place and must uninstall first - which wipes the pairing keys and the
-    // OPPO binding id. This key is for debug builds only; never use it for a store release.
+    // A committed, FIXED signing key. Without this, every GitHub Actions run generates a
+    // fresh ~/.android/debug.keystore, so each APK has a different signature and users must
+    // uninstall first - which wipes the pairing keys and the OPPO binding id. Debug and
+    // release deliberately share the SAME key so 1.0.0 installs over 3.4.0 in place and
+    // every later update keeps the band pairing. Self-distributed build, not a store key.
     signingConfigs {
-        debug {
+        o2o {
             storeFile file('o2o-debug.keystore')
             storePassword 'android'
             keyAlias 'androiddebugkey'
@@ -42,11 +43,12 @@ android {
     buildTypes {
         debug {
             minifyEnabled false
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.o2o
         }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig signingConfigs.o2o
         }
     }
 }

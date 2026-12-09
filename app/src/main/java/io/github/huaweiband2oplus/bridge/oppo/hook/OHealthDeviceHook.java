@@ -87,6 +87,7 @@ public final class OHealthDeviceHook {
             attempt("OHEALTH_DEVICE_RESET_HOOK_UNAVAILABLE", () -> hookResetSelection(loader));
             attempt("OHEALTH_RECONNECT_HOOK_UNAVAILABLE", () -> hookRetryConnect(loader));
             attempt("OHEALTH_DEVICE_PAGES_UNAVAILABLE", () -> installDevicePages(loader));
+            attempt("OHEALTH_CONNECTION_STATE_HOOK_UNAVAILABLE", () -> installConnectionState(loader));
             installNativePanel(loader);
             installEmptyCloudCleanup(loader);
             installDeviceImage(loader);
@@ -100,6 +101,72 @@ public final class OHealthDeviceHook {
             observeSnapshots(loader, false);
             guardBandBond(loader);
         }
+    }
+
+    /**
+     * Device preference pages and third-party bindings (WeChat Sport) do not read the card we
+     * inject: they call the host's own Bluetooth/connection manager, which has no classic
+     * bond for a bridge-owned band and therefore answers "disconnected"/"no available device".
+     *
+     * <p>We hook a small, deliberately conservative set of connection-state queries on the
+     * known device-manager classes and force "connected" only while our registered band is
+     * live. Every anchor is optional: host versions differ, and a missing class simply means
+     * that particular page keeps its old behaviour. All results are logged so a real device
+     * can tell us which anchor to add next.</p>
+     */
+    private static void installConnectionState(ClassLoader loader) {
+        String[] owners = {
+                "com.heytap.health.devicemanager.client.DMHeytap",
+                "et.n",   // 6.11.7 renamed DMHeytap
+                "com.heytap.health.devicemanagerimpl.host.HDM2Connect",
+                "com.heytap.health.device.manager.DeviceManager",
+                "com.heytap.health.devicemanager.DeviceManager",
+                "com.heytap.health.device.tab.controller.DeviceTabAdapterController"
+        };
+        String[] queryNames = {
+                "isConnected", "isDeviceConnected", "isBandConnected", "isCurrentConnected",
+                "getConnectState", "getConnectionState", "isConnecting", "isConnectedDevice"
+        };
+        int hooked = 0;
+        for (String owner : owners) {
+            Class<?> type;
+            try {
+                type = XposedHelpers.findClass(owner, loader);
+            } catch (Throwable missing) {
+                continue;
+            }
+            for (String name : queryNames) {
+                final String method = name;
+                try {
+                    XposedBridge.hookAllMethods(type, method, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam param) {
+                            Bundle shown = registeredSnapshot();
+                            if (shown == null || !shown.getBoolean("registered", false)
+                                    || !shown.getBoolean("connected", false)) return;
+                            Object result = param.getResult();
+                            if (result instanceof Boolean) {
+                                param.setResult(Boolean.TRUE);
+                            } else if (result instanceof Number number) {
+                                // 102 = connected in the host's UserDeviceInfo state enum.
+                                param.setResult(Integer.valueOf(102));
+                            } else if (result != null && result.getClass().isEnum()) {
+                                for (Object constant : result.getClass().getEnumConstants()) {
+                                    if (String.valueOf(constant).toUpperCase(java.util.Locale.ROOT)
+                                            .contains("CONNECT")) {
+                                        param.setResult(constant);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    });
+                    hooked++;
+                } catch (Throwable unavailable) {
+                    // A method that does not exist on this host build is expected.
+                }
+            }
+        }
+        HookRuntime.log("OHEALTH_CONNECTION_STATE hooks=" + hooked);
     }
 
     /** One optional hook. A missing anchor lands in the framework log and in the exported debug bundle. */
@@ -2604,14 +2671,26 @@ public final class OHealthDeviceHook {
     }
 
     private static boolean deferredConnectToast(String text) {
-        if (!registeredBand() || hostContext == null || text == null) return false;
+        if (!registeredBand() || text == null) return false;
         try {
-            int id = hostContext.getResources().getIdentifier(
-                    "settings_enable_after_connected", "string", HOST);
-            return id != 0 && text.equals(hostContext.getString(id));
-        } catch (RuntimeException ignored) {
-            return text.contains("连接设备后生效") || text.contains("after your device is reconnected");
-        }
+            if (hostContext != null) {
+                int id = hostContext.getResources().getIdentifier(
+                        "settings_enable_after_connected", "string", HOST);
+                if (id != 0 && text.equals(hostContext.getString(id))) return true;
+            }
+        } catch (RuntimeException ignored) { }
+        // Preference pages and third-party bindings on newer ColorOS builds use their own
+        // "disconnected" wording instead of the resource above. Only suppress messages that
+        // are genuinely about a missing device connection - never unrelated errors.
+        return text.contains("已与设备断开连接")
+                || text.contains("设备已断开")
+                || text.contains("设备未连接")
+                || text.contains("请先连接设备")
+                || text.contains("连接设备后生效")
+                || text.contains("暂无可用设备")
+                || text.contains("没有可用的设备")
+                || text.contains("after your device is reconnected")
+                || text.contains("device is disconnected");
     }
 
     /**
