@@ -85,6 +85,17 @@ public final class BandSession {
 
     public static final int PHASE_IDLE = 0, PHASE_SCAN = 1, PHASE_AUTH = 2, PHASE_READY = 3;
 
+    /**
+     * 同步循环的最大空闲时间。原来整整等 1 分钟（kick.poll(1, MINUTES)）——这段时间
+     * FE01/FE02 上没有任何华为私有协议包往返，部分华为手环固件（Band 9/10）会把这判成
+     * 「手机不再管我」而主动断开省电，于是每隔一分钟就掉一次线、再重连一次，
+     * 表现就是「总是自动断开、不能持久连接」。压到 30 秒，链路持续有真实数据请求往返。
+     * 上层 HealthBridge 自己有节流，不会因为轮询变快而多写数据。
+     */
+    private static final long SYNC_IDLE_MS = 30_000L;
+    /** 手环长时间离开后，别等 5 分钟才再找一次。 */
+    private static final long GIVEUP_RETRY_MS = 90_000L;
+
     private static final String PAIR_SP = "bandbridge_pair";
     private static final int[] DICT_CLASSES = { DictSync.EMOTION };   // HRV 500044 / skin temp 400012: not on Band 10
 
@@ -304,7 +315,7 @@ public final class BandSession {
                 if ("giveup".equals(why)) {
                     phase = PHASE_IDLE;
                     h.removeCallbacks(giveupRetry);
-                    h.postDelayed(giveupRetry, 5 * 60 * 1000L);   // band out of range: try again every 5 min
+                    h.postDelayed(giveupRetry, GIVEUP_RETRY_MS);   // band out of range: retry sooner
                 } else if (phase != PHASE_IDLE) phase = PHASE_SCAN;
                 state("lost");
             }
@@ -574,7 +585,11 @@ public final class BandSession {
                 if (myGen != gen) return;
             }
 
-            /* ⑤ stress: calibration on request, auto-stress on every connect, download every 30 min */
+            /* ⑤ stress: calibration on request, download every 30 min, enable auto-stress
+               once a calibration exists. The band may already hold stress readings measured
+               under Huawei Health, so the download must NOT be gated on a local calibration —
+               download() itself stores the newest reading's features as the new calibration,
+               which then lets enableAuto() keep the band measuring on its own. */
             StressSync ssy = new StressSync(rr, app);
             if (wantCalib) {
                 wantCalib = false;
@@ -587,14 +602,16 @@ public final class BandSession {
                 } finally { calibRunning = false; }
                 if (myGen != gen) return;
             }
-            if (!autoStressSent) { ssy.enableAuto(null); autoStressSent = true; }
-            if (StressSync.loadCalib(app) != null && System.currentTimeMillis() - lastStressAt > 30 * 60000L) {
+            if (System.currentTimeMillis() - lastStressAt > 30 * 60000L) {
                 long lm = stress.lastMs() / 1000L;
                 long sFrom = lm > 0 ? Math.max(lm - 3600, now - 10 * 86400L) : now - 3 * 86400L;
                 List<JSONObject> sr = ssy.download((int) sFrom, (int) now);
                 if (myGen != gen) return;
                 stress.merge(sr);
                 lastStressAt = System.currentTimeMillis();
+            }
+            if (!autoStressSent && StressSync.loadCalib(app) != null) {
+                autoStressSent = ssy.enableAuto(null);
             }
 
             /* ⑥ emotion (P2P data dictionary): when the band says there is new data, or every 10 min */
@@ -615,7 +632,9 @@ public final class BandSession {
 
             try { hooks.onData(added); } catch (Throwable ignored) { }
             round++;
-            kick.poll(1, TimeUnit.MINUTES);                         // 手环约每分钟记一格（心跳直播是另开的 0x19 窗口，不算在内）
+            // 30 s 而不是 60 s：保持 FE01/FE02 上有华为私有协议包往返，避免手环固件
+            // 因「长时间无人问津」主动断连。数据落库频率由 HealthBridge 的节流控制。
+            kick.poll(SYNC_IDLE_MS, TimeUnit.MILLISECONDS);
         }
     }
 

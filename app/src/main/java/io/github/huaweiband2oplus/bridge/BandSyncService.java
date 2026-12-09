@@ -36,6 +36,8 @@ public final class BandSyncService extends Service {
     private static final long WEATHER_PERIOD_MS = 30L * 60_000L;
     /** Keep the host's device card fresh so its silent-timeout grace never flips it to 已断开. */
     private static final long LINK_HEARTBEAT_MS = 20_000L;
+    /** Low-frequency watchdog: if ColorOS reclaims the FGS process, bring the bridge back. */
+    private static final long WATCHDOG_INTERVAL_MS = 15L * 60_000L;
     private static final Uri WEATHER_UPDATED = Uri.parse(
             "content://io.github.huaweiband2oplus.bridge.oppo.weather/snapshot");
 
@@ -46,6 +48,7 @@ public final class BandSyncService extends Service {
     private android.os.Handler hintHandler;
     private long scanStartAt;
     private ContentObserver weatherObserver;
+    private PendingIntent watchdogIntent;
 
     public static boolean isRunning() { return running; }
 
@@ -54,6 +57,13 @@ public final class BandSyncService extends Service {
         BandSyncService current = instance;
         BandSession s = current == null ? null : current.session;
         return s != null && s.sendNotification(app, title, text, type);
+    }
+
+    /** Triggered from the tools dialog; starts a 60 s on-band stress calibration. */
+    public static boolean calibrateStress() {
+        BandSyncService current = instance;
+        BandSession s = current == null ? null : current.session;
+        return s != null && s.calibrateStress();
     }
 
     @Override public void onCreate() {
@@ -82,6 +92,51 @@ public final class BandSyncService extends Service {
         try { HuaweiWeatherSource.refreshForecast(getApplicationContext()); }
         catch (Throwable ignored) { }
         scheduleHeartbeat(0L);
+        // Phone media session -> band music page. The listener is a plain callback, so the
+        // service can be destroyed without leaking it.
+        PhoneMediaBridge.setListener(this::onMediaChanged);
+        scheduleWatchdog();
+    }
+
+    private void onMediaChanged() {
+        BandSession s = session;
+        if (s != null && s.isReady() && hintHandler != null) {
+            hintHandler.post(s::nowPlayingChanged);
+        }
+    }
+
+    /**
+     * ColorOS / other ROMs can freeze or reclaim a foreground-service process. When that
+     * happens the BLE link dies and HuaweiLink's reconnect timer dies with it. A low-frequency
+     * alarm re-issues ACTION_START: while the service is alive onStartCommand sees a live
+     * session and returns immediately (no duplicate link); after a kill it rebuilds the
+     * session and reconnects from the saved band address.
+     */
+    private void scheduleWatchdog() {
+        try {
+            android.app.AlarmManager am =
+                    (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            Intent start = new Intent(this, BandSyncService.class).setAction(ACTION_START);
+            int flags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                    ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+                    : PendingIntent.FLAG_UPDATE_CURRENT;
+            watchdogIntent = PendingIntent.getService(this, 77, start, flags);
+            am.setInexactRepeating(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                    android.os.SystemClock.elapsedRealtime() + WATCHDOG_INTERVAL_MS,
+                    WATCHDOG_INTERVAL_MS, watchdogIntent);
+        } catch (Throwable ignored) { }
+    }
+
+    private void cancelWatchdog() {
+        try {
+            if (watchdogIntent == null) return;
+            android.app.AlarmManager am =
+                    (android.app.AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            if (am != null) am.cancel(watchdogIntent);
+            watchdogIntent.cancel();
+            watchdogIntent = null;
+        } catch (Throwable ignored) { }
     }
 
     /**
@@ -101,6 +156,7 @@ public final class BandSyncService extends Service {
             if (!running) return;
             BandSession s = session;
             boolean ready = s != null && s.isReady();
+            BridgePrefs.noteKeepalive(getApplicationContext());
             try {
                 LocalPrefs state = LocalPrefs.open(getApplicationContext(), "band-state");
                 if (state.getBoolean("registered", false)) {
@@ -216,6 +272,12 @@ public final class BandSyncService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        // The watchdog alarm must not resurrect a bridge the user deliberately stopped.
+        if (intent != null && ACTION_START.equals(intent.getAction())
+                && !BridgePrefs.isEnabled(this)) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
         if (session != null) return START_STICKY;
         running = true;
         seedBondedAddress();
@@ -234,11 +296,13 @@ public final class BandSyncService extends Service {
                         }
                         case "ready" -> {
                             cancelScanHint();
+                            BridgePrefs.noteConnected(BandSyncService.this);
                             hintHandler.post(() -> {
                                 BandSession s = session;
                                 if (s == null) return;
                                 s.syncNow();
                                 s.weatherChanged();
+                                s.nowPlayingChanged();
                                 HuaweiWeatherSource.requestRefresh(BandSyncService.this);
                                 HuaweiWeatherSource.refreshForecast(BandSyncService.this);
                                 // Publish "connected" immediately, not up to 20 s later.
@@ -246,7 +310,10 @@ public final class BandSyncService extends Service {
                             });
                             yield "手环已连接，数据同步中";
                         }
-                        case "lost" -> "连接断开，正在重连";
+                        case "lost" -> {
+                            BridgePrefs.noteReconnect(BandSyncService.this);
+                            yield "连接断开，正在重连";
+                        }
                         case "authfail" -> "认证失败，请在手环上确认配对或重新绑定";
                         case "scanfail" -> "蓝牙扫描失败，请检查蓝牙与定位权限";
                         case "off" -> "已停止";
@@ -272,6 +339,27 @@ public final class BandSyncService extends Service {
                     // Neutral defaults keep the band's calorie/HR features active after pairing.
                     return new DeviceInit.Profile(170, 60f, 1990, 1, 1, 1);
                 }
+
+                @Override public org.json.JSONObject nowPlaying() {
+                    return PhoneMediaBridge.snapshot();
+                }
+
+                @Override public void musicButton(int button) {
+                    PhoneMediaBridge.dispatchKey(BandSyncService.this, button);
+                }
+
+                @Override public void onCalibration(String state, int a, int b) {
+                    String text = switch (state) {
+                        case "measuring" -> "压力校准中：请静坐 " + a + " 秒（已采 " + b + " 拍）";
+                        case "done" -> "压力校准完成：基准分 " + a + "，手环已开启自动压力测量";
+                        case "fail" -> "压力校准失败：请佩戴好手环、静坐后重试";
+                        default -> state;
+                    };
+                    if (hintHandler != null) hintHandler.post(() -> {
+                        BridgePrefs.setStatus(BandSyncService.this, text);
+                        notifyStatus(text);
+                    });
+                }
             });
             session.start();
             notifyStatus("正在搜索手环");
@@ -285,6 +373,8 @@ public final class BandSyncService extends Service {
 
     @Override public void onDestroy() {
         running = false;
+        PhoneMediaBridge.setListener(null);
+        cancelWatchdog();
         if (hintHandler != null) hintHandler.removeCallbacksAndMessages(null);
         if (weatherObserver != null) {
             try { getContentResolver().unregisterContentObserver(weatherObserver); }

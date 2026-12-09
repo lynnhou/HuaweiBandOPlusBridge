@@ -1,8 +1,8 @@
 name=O2O · 华为穿戴 → OPPO 健康
-version=1.0.0
-versionCode=8
+version=1.0.1
+versionCode=9
 author=lynnhou
-description=O2O 1.0.0 正式版：华为手环/手表系统级桥接 OPPO 健康，包含步数、心率、血氧、睡眠、运动记录、通知、当前与未来 7 天天气，并提供可选 Root 增强。固定签名，覆盖安装不掉配对。LSPosed 作用域勾选 com.heytap.health / com.heytap.mydevices / com.coloros.alarmclock。
+description=O2O 1.0.1 正式版：华为手环/手表系统级桥接 OPPO 健康，包含步数、心率、血氧、压力、睡眠、运动记录、通知、当前与未来 7 天天气、手环音乐控制，并提供可选 Root 增强与持久连接保活。固定签名，覆盖安装不掉配对。LSPosed 作用域勾选 com.heytap.health / com.heytap.mydevices / com.coloros.alarmclock。
 minApiVersion=102
 targetApiVersion=102
 staticScope=false

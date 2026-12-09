@@ -126,6 +126,52 @@ public final class BridgePrefs {
 
     public static int workouts(Context context) { return prefs(context).getInt("workouts", 0); }
 
+    /* ── 压力 / 音乐 / 持久连接诊断 ───────────────────────────────────────── */
+
+    /** Throttle for HealthBridge: the 30 s link-keepalive poll must not double DB writes. */
+    public static void setLastSyncAt(Context context, long at) {
+        prefs(context).edit().putLong("lastSyncAt", at).apply();
+    }
+
+    public static long lastSyncAt(Context context) { return prefs(context).getLong("lastSyncAt", 0); }
+
+    /** Pressure minutes written in the most recent sync round. */
+    public static void setStress(Context context, int count) {
+        prefs(context).edit().putInt("stress", count).apply();
+    }
+
+    public static int stress(Context context) { return prefs(context).getInt("stress", 0); }
+
+    /** What the band's music page is currently showing (or a short hint when idle). */
+    public static void setMedia(Context context, String text) {
+        prefs(context).edit().putString("media", text == null ? "" : text).apply();
+    }
+
+    public static String media(Context context) { return prefs(context).getString("media", ""); }
+
+    /** Start of the current uninterrupted link, for the "persistent connection" row. */
+    public static void noteConnected(Context context) {
+        prefs(context).edit().putLong("connectedSince", System.currentTimeMillis()).apply();
+    }
+
+    public static long connectedSince(Context context) {
+        return prefs(context).getLong("connectedSince", 0);
+    }
+
+    public static void noteReconnect(Context context) {
+        SharedPreferences p = prefs(context);
+        p.edit().putInt("reconnects", p.getInt("reconnects", 0) + 1).apply();
+    }
+
+    public static int reconnects(Context context) { return prefs(context).getInt("reconnects", 0); }
+
+    /** Touched by the 20 s link heartbeat so a frozen service is visible in diagnostics. */
+    public static void noteKeepalive(Context context) {
+        prefs(context).edit().putLong("keepaliveAt", System.currentTimeMillis()).apply();
+    }
+
+    public static long keepaliveAt(Context context) { return prefs(context).getLong("keepaliveAt", 0); }
+
     public static String device(Context context) {
         return prefs(context).getString("device", "");
     }

@@ -14,16 +14,40 @@ public final class BridgeNotificationListener extends NotificationListenerServic
     private static volatile long lastAtMs;
 
     @Override
+    public void onListenerConnected() {
+        super.onListenerConnected();
+        // An enabled notification listener is the only component a ROM lets read active
+        // media sessions. Attach the phone <-> band music bridge here.
+        PhoneMediaBridge.attach(this);
+    }
+
+    @Override
+    public void onListenerDisconnected() {
+        PhoneMediaBridge.detach();
+        super.onListenerDisconnected();
+    }
+
+    @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null) return;
         try {
             Notification n = sbn.getNotification();
             if (n == null) return;
             if (sbn.getPackageName().equals(getPackageName())) return;
-            if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0
-                    || (n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
             Bundle extras = n.extras;
             if (extras == null) return;
+            // Media players post an ongoing transport notification. Even when a ROM denies
+            // getActiveSessions(), its title still gives the band a usable track name.
+            if (Notification.CATEGORY_TRANSPORT.equals(n.category)
+                    || extras.containsKey(Notification.EXTRA_MEDIA_SESSION)) {
+                String track = text(extras.getCharSequence(Notification.EXTRA_TITLE));
+                String sub = text(extras.getCharSequence(Notification.EXTRA_TEXT));
+                if (sub.isEmpty()) sub = text(extras.getCharSequence(Notification.EXTRA_SUB_TEXT));
+                PhoneMediaBridge.onMediaNotification(this, track, sub);
+                return;
+            }
+            if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0
+                    || (n.flags & Notification.FLAG_ONGOING_EVENT) != 0) return;
             String title = text(extras.getCharSequence(Notification.EXTRA_TITLE));
             String body = text(extras.getCharSequence(Notification.EXTRA_BIG_TEXT));
             if (body.isEmpty()) body = text(extras.getCharSequence(Notification.EXTRA_TEXT));

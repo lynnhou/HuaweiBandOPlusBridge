@@ -37,6 +37,11 @@ public final class HealthBridge {
     private static final long DAY_MS = 86_400_000L;
     private static final long MINUTE_MS = 60_000L;
     private static final long LOOKBACK_MS = 3L * DAY_MS;
+    /**
+     * BandSession 现在每 30 s 轮询一次（目的是链路保活），但写库仍按 ~60 s 节流：
+     * 每轮都遍历 3 天分钟数据、重复尝试入队会白白耗电。数据延迟反而从 60 s 降到 ~45 s。
+     */
+    private static final long SYNC_MIN_GAP_MS = 45_000L;
 
     private HealthBridge() {}
 
@@ -47,6 +52,9 @@ public final class HealthBridge {
     }
 
     public static void sync(Context context, BandSession session) {
+        long nowWall = System.currentTimeMillis();
+        if (nowWall - BridgePrefs.lastSyncAt(context) < SYNC_MIN_GAP_MS) return;
+        BridgePrefs.setLastSyncAt(context, nowWall);
         Stats stats = new Stats();
         try {
             String deviceId = BridgePrefs.deviceId(context);
@@ -115,6 +123,7 @@ public final class HealthBridge {
                 }
             }
             syncSleep(context, store, deviceId, session, stats);
+            syncStress(context, store, deviceId, session, stats);
             syncWorkouts(context, store, deviceId, samples, stats);
 
             if (stats.written > 0) notifyHook(context);
@@ -238,6 +247,53 @@ public final class HealthBridge {
         } catch (Throwable failure) {
             Log.w(TAG, "sleep sync failed", failure);
             if (stats.firstError == null) stats.firstError = "睡眠：" + failure.getClass().getSimpleName();
+        }
+    }
+
+    /**
+     * 手环自测压力（rrisqi_data.bin → StressSync.download → session.stress()）→ OPPO 健康压力页。
+     *
+     * <p>bandcore 一直在采集压力并写进 {@code DictStore("stress")}，但旧版 HealthBridge
+     * 从未读过它，所以 OPPO 健康里始终没有压力数据。OPPO 侧 {@code HealthRecord} /
+     * {@code HealthRecordStore} / {@code OHealthHealthModels.STRESS}(表 1017) /
+     * {@code OHealthHealthImportHook} 早已完整支持 {@code stress}。</p>
+     *
+     * <p>格式：{@code query()} 返回 {@code {"recs":[{start,end,v:{score,level}},...]}}，
+     * start/end 为毫秒。OPPO 约束很严：stress 必须是「恰好 60000 ms 的 continuous 窗口」、
+     * value 为 1..100 的整数、stage=null、complete=false。手环给的是长度不定的区间，
+     * 因此按 start 所在整分钟对齐成标准分钟窗口；同一分钟多条取最后一条（最新自测），
+     * recordId 稳定 ⇒ 重复轮询幂等。</p>
+     */
+    private static void syncStress(Context context, HealthRecordStore store, String deviceId,
+            BandSession session, Stats stats) {
+        try {
+            long now = System.currentTimeMillis();
+            JSONArray recs = session.stress().query(now - LOOKBACK_MS, now + MINUTE_MS)
+                    .optJSONArray("recs");
+            if (recs == null) { BridgePrefs.setStress(context, 0); return; }
+            String zone = ZoneId.systemDefault().getId();
+            java.util.LinkedHashMap<Long, Integer> byMinute = new java.util.LinkedHashMap<>();
+            for (int i = 0; i < recs.length(); i++) {
+                JSONObject rec = recs.optJSONObject(i);
+                if (rec == null) continue;
+                long start = rec.optLong("start");
+                if (start <= 0) continue;
+                JSONObject v = rec.optJSONObject("v");
+                int score = v == null ? 0 : v.optInt("score", 0);
+                if (score < 1 || score > 100) continue;   // 0 = 空档，不是读数
+                long minute = (start / MINUTE_MS) * MINUTE_MS;
+                byMinute.put(minute, score);               // 后到的覆盖同一分钟
+            }
+            int kept = 0;
+            for (java.util.Map.Entry<Long, Integer> e : byMinute.entrySet()) {
+                long minute = e.getKey();
+                if (enqueue(store, deviceId, "stress", minute, minute + MINUTE_MS,
+                        e.getValue(), "continuous", zone, false, null, stats)) kept++;
+            }
+            BridgePrefs.setStress(context, kept);
+        } catch (Throwable failure) {
+            Log.w(TAG, "stress sync failed", failure);
+            if (stats.firstError == null) stats.firstError = "压力：" + failure.getClass().getSimpleName();
         }
     }
 

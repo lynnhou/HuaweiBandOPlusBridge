@@ -174,7 +174,8 @@ public class MainActivity extends AppCompatActivity {
                 getString(R.string.root_action_freeze),
                 getString(R.string.root_action_uninstall),
                 getString(R.string.root_action_restore),
-                getString(R.string.root_action_restart)
+                getString(R.string.root_action_restart),
+                getString(R.string.root_action_calibrate)
         };
         new AlertDialog.Builder(this)
                 .setTitle(R.string.root_dialog_title)
@@ -186,11 +187,20 @@ public class MainActivity extends AppCompatActivity {
                         case 2 -> confirmUninstallHuawei();
                         case 3 -> runRootAction(cb -> RootEnhancer.restoreHuaweiAsync(cb));
                         case 4 -> runRootAction(cb -> RootEnhancer.restartHealthAsync(this, cb));
+                        case 5 -> runCalibration();
                         default -> { }
                     }
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    /** 60 s on-band stress calibration. Progress is published to the status bar by the service. */
+    private void runCalibration() {
+        boolean started = BandSyncService.calibrateStress();
+        Toast.makeText(this, started
+                ? R.string.calibration_started : R.string.calibration_unavailable,
+                Toast.LENGTH_LONG).show();
     }
 
     private void confirmUninstallHuawei() {
@@ -529,6 +539,57 @@ public class MainActivity extends AppCompatActivity {
                 workouts > 0 ? getString(R.string.diag_workouts_count, workouts)
                         : getString(R.string.diag_workouts_none),
                 chipText(workouts > 0 ? STATE_OK : STATE_OFF)));
+
+        // Pressure minutes downloaded from the band (rrisqi_data.bin) and written to Health.
+        int stress = BridgePrefs.stress(this);
+        rows.add(new DiagRow(stress > 0 ? STATE_OK : STATE_OFF, R.drawable.ic_pulse,
+                getString(R.string.diag_stress),
+                stress > 0 ? getString(R.string.diag_stress_count, stress)
+                        : getString(R.string.diag_stress_none),
+                chipText(stress > 0 ? STATE_OK : STATE_OFF)));
+
+        // Phone media session -> band music page (needs notification access).
+        boolean mediaAccess = notificationAccessEnabled();
+        String media = BridgePrefs.media(this);
+        int musicState;
+        String musicDesc;
+        if (!mediaAccess) {
+            musicState = STATE_WARN;
+            musicDesc = getString(R.string.diag_music_off);
+        } else if (media.isEmpty()) {
+            musicState = STATE_OFF;
+            musicDesc = getString(R.string.diag_music_idle);
+        } else if (media.contains("受限") || media.contains("不可用")) {
+            musicState = STATE_WARN;
+            musicDesc = media;
+        } else {
+            musicState = STATE_OK;
+            musicDesc = media;
+        }
+        rows.add(new DiagRow(musicState, R.drawable.ic_bell,
+                getString(R.string.diag_music), musicDesc, chipText(musicState)));
+
+        // Persistent link: heartbeat freshness, uninterrupted duration, reconnect count.
+        long nowMs = System.currentTimeMillis();
+        long keepAt = BridgePrefs.keepaliveAt(this);
+        long since = BridgePrefs.connectedSince(this);
+        int reconnects = BridgePrefs.reconnects(this);
+        boolean alive = keepAt > 0 && nowMs - keepAt < 90_000L;
+        int keepState;
+        String keepDesc;
+        if (!BandSyncService.isRunning()) {
+            keepState = STATE_OFF;
+            keepDesc = getString(R.string.diag_keepalive_na);
+        } else if (!alive) {
+            keepState = STATE_WARN;
+            keepDesc = getString(R.string.diag_keepalive_lost, reconnects);
+        } else {
+            keepState = STATE_OK;
+            long minutes = since > 0 && since <= nowMs ? (nowMs - since) / 60_000L : 0;
+            keepDesc = getString(R.string.diag_keepalive_ok, minutes, reconnects);
+        }
+        rows.add(new DiagRow(keepState, R.drawable.ic_link,
+                getString(R.string.diag_keepalive), keepDesc, chipText(keepState)));
 
         // Notification access
         boolean notify = notificationAccessEnabled();

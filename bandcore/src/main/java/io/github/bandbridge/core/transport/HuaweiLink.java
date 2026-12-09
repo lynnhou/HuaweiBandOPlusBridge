@@ -76,6 +76,16 @@ public final class HuaweiLink {
     private static final long PICK_WIN = 2500L;
     private static final int  MAX_RETRY = 45;
 
+    /**
+     * 链路层保活：每 20 秒读一次 RSSI。readRemoteRssi() 是标准 BLE GATT 调用，不需要
+     * 任何华为私有协议知识，也不打扰手环应用层；它让连接事件持续发生，链路监督计时器
+     * 一直被重置。配合 BandSession 把同步空档从 60 s 压到 30 s（私有协议层也有往返），
+     * 两层一起兜住「手环因长时间无交互而主动断连」这条最常见的掉线路径。
+     */
+    private static final long KEEPALIVE_MS = 20_000L;
+    /** 断连后别等 5 秒才重新扫描 / 重下 autoConnect。 */
+    private static final long RETRY_DELAY_MS = 2_000L;
+
     /* ══ 认得的手环 ⇒ 交给系统蓝牙栈去等（autoConnect）══════════════════════
        ── 为什么 ──
          部分国产 ROM（实测华为 / 鸿蒙机型）在 App 退到后台后会冻结主线程 Handler 的定时器，
@@ -93,7 +103,8 @@ public final class HuaweiLink {
                  ⇒ 完全回到纯扫描方式 */
     public static final String SP_FILE = "bandbridge_link";
     private static final int  AUTO_MAX_FAIL = 3;
-    private static final long AUTO_RECYCLE_MS = 10 * 60 * 1000L;
+    /** 挂起的 autoConnect 若被蓝牙栈悄悄丢掉，90 秒就重下一次（原来 10 分钟太久）。 */
+    private static final long AUTO_RECYCLE_MS = 90_000L;
     private int autoFails = 0;
     private boolean autoPending = false;
     private int autoToken = 0;
@@ -234,7 +245,7 @@ public final class HuaweiLink {
             return;
         }
         stopScan();
-        h.postDelayed(this::beginScan, 5000);
+        h.postDelayed(this::beginScan, RETRY_DELAY_MS);
     }
 
     private void stopScan() {
@@ -445,7 +456,20 @@ public final class HuaweiLink {
 
     /* ── 连接 / 订阅 ──────────────────────────────────────── */
 
+    /** 链路层保活：只要还连着就周期读 RSSI，逼出连接事件。stop/closeGatt 会撤掉。 */
+    private final Runnable keepalive = new Runnable() {
+        @Override public void run() {
+            if (!want || !ready) return;
+            BluetoothGatt g = gatt;
+            if (g != null) {
+                try { g.readRemoteRssi(); } catch (Throwable ignored) { }
+            }
+            h.postDelayed(this, KEEPALIVE_MS);
+        }
+    };
+
     private void closeGatt() {
+        h.removeCallbacks(keepalive);
         autoToken++;                                         // 旧的自动直连重下定时器作废
         BluetoothGatt g = gatt;
         gatt = null;
@@ -464,6 +488,10 @@ public final class HuaweiLink {
             if (!want) { try { g.close(); } catch (Throwable t) {} return; }
             if (st == BluetoothProfile.STATE_CONNECTED) {
                 report("connected", "status=" + status + (autoPending ? " via=auto" : "") + " name=" + (g.getDevice() == null ? "?" : devName(g.getDevice())));
+                /* 用 BALANCED 连接参数：比默认更短的连接间隔，链路更稳、重连更快，
+                   又不像 HIGH 那样明显费电。部分 ROM 默认值偏保守，容易在后台被拖断。 */
+                try { g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED); }
+                catch (Throwable ignored) { }
                 autoPending = false;                    // 自动直连建链成功 ⇒ 后面与扫描连上的完全一样
                 autoToken++;
                 final int myId = ++pickId;
@@ -558,6 +586,8 @@ public final class HuaweiLink {
             report("ready", curAddr);
             listener.onReady();
             h.post(HuaweiLink.this::pump);
+            h.removeCallbacks(keepalive);
+            h.postDelayed(keepalive, KEEPALIVE_MS);
         }
 
         /* 两个签名都覆写 —— 只写一个的话某些机型回调不进来 */
@@ -583,6 +613,11 @@ public final class HuaweiLink {
 
         @Override public void onMtuChanged(BluetoothGatt g, int mtu, int status) {
             report("mtu", "mtu=" + mtu + " status=" + status);
+        }
+
+        @Override public void onReadRemoteRssi(BluetoothGatt g, int rssi, int status) {
+            // keepalive 的回包。回调能来就说明链路活着，这里不需要额外动作。
+            if (status != BluetoothGatt.GATT_SUCCESS) report("rssi" + status);
         }
     };
 
