@@ -42,10 +42,14 @@ public final class RootEnhancer {
         Result(boolean ok, String detail) { this.ok = ok; this.detail = detail; }
     }
 
-    /** True when {@code su -c id -u} answers 0. Safe to call from any thread. */
+    /** True when {@code su -c id -u} succeeds and answers 0. Safe to call from any thread. */
     public static boolean available() {
         try {
-            return "0".equals(su("id -u", 6).trim());
+            Result result = su("id -u", 6);
+            // su() returns a Result, not a String. Some su builds prepend a notice to
+            // stdout, so only the trailing uid matters. A missing / denied su makes
+            // ok false, which simply disables the optional Root actions.
+            return result.ok && result.detail.trim().endsWith("0");
         } catch (Throwable ignored) {
             return false;
         }
