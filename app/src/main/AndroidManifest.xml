@@ -49,6 +49,16 @@
             android:foregroundServiceType="connectedDevice"
             android:stopWithTask="false" />
 
+        <!-- Phone notifications -> band. User enables this in system notification-access settings. -->
+        <service
+            android:name=".BridgeNotificationListener"
+            android:exported="false"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <!-- OPPO Health hook bridge: the module reads/writes these local providers. -->
         <provider
             android:name=".oppo.integration.HealthQueueProvider"

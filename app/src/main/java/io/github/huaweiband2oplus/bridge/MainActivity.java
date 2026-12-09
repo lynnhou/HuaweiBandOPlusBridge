@@ -61,6 +61,10 @@ public class MainActivity extends AppCompatActivity {
             try { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
             catch (Throwable ignored) { Toast.makeText(this, "请到系统设置中配对华为手表/手环", Toast.LENGTH_LONG).show(); }
         });
+        findViewById(R.id.btn_notify).setOnClickListener(v -> {
+            try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
+            catch (Throwable ignored) { Toast.makeText(this, "请在系统设置中开启本应用的「通知使用权」", Toast.LENGTH_LONG).show(); }
+        });
         refresh();
     }
 
@@ -125,7 +129,7 @@ public class MainActivity extends AppCompatActivity {
         if (statusText != null) {
             statusText.setText(BridgePrefs.status(this) + "\n"
                     + (running ? "● 服务运行中" : "○ 服务未运行")
-                    + " · 设备 " + shortId(BridgePrefs.deviceId(this)));
+                    + " · 桥接ID " + shortId(BridgePrefs.deviceId(this)) + "（OPPO 侧识别用）");
         }
         if (startButton != null) {
             startButton.setText(running ? R.string.btn_start_stop : R.string.btn_start);
@@ -190,7 +194,20 @@ public class MainActivity extends AppCompatActivity {
         } catch (Throwable ignored) {
             sb.append("○ 蓝牙：状态未知（需蓝牙权限）\n");
         }
+        sb.append(notificationAccessEnabled()
+                ? "● 通知使用权：已开启（手机通知会推送到手环）\n"
+                : "▲ 通知使用权：未开启，点上方按钮授权后手环才能收通知\n");
+        sb.append("● 天气：连接成功后由 OPPO 健康提供并自动下发\n");
         return sb.toString();
+    }
+
+    private boolean notificationAccessEnabled() {
+        try {
+            String flat = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+            return flat != null && flat.contains(getPackageName());
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private boolean installed(String pkg) {

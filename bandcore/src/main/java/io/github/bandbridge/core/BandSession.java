@@ -26,6 +26,7 @@ import io.github.bandbridge.core.proto.packets.DataSync;
 import io.github.bandbridge.core.proto.packets.DeviceConfig;
 import io.github.bandbridge.core.proto.packets.HuaweiDataSyncCommon;
 import io.github.bandbridge.core.proto.packets.MusicControl;
+import io.github.bandbridge.core.proto.packets.Notifications;
 import io.github.bandbridge.core.transport.HuaweiLink;
 import io.github.bandbridge.core.transport.PacketAssembler;
 import io.github.bandbridge.core.transport.RequestRunner;
@@ -234,6 +235,46 @@ public final class BandSession {
 
     /** 当前 / 最近一次心跳直播的快照；从来没测过 = null（结束后也保留最后一次）。 */
     public HrLiveSession.Snapshot hrLiveSnapshot() { return hrLiveSnap; }
+
+    /**
+     * Push a phone notification to the band (service 0x02 / command 0x01).
+     * The app-side notification listener calls this through BandSyncService.
+     *
+     * @param app   sender label shown on the band
+     * @param title optional title line
+     * @param text  message body
+     * @param type  one of {@link Notifications.NotificationType}
+     * @return false when the link is not ready or the packet could not be built
+     */
+    public boolean sendNotification(String app, String title, String text, byte type) {
+        if (phase != PHASE_READY || runner == null) return false;
+        try {
+            RequestRunner r = runner;
+            ArrayList<Notifications.NotificationActionRequest.TextElement> content = new ArrayList<>();
+            String sender = app == null || app.isBlank() ? "手机" : app;
+            content.add(new Notifications.NotificationActionRequest.TextElement(
+                    (byte) Notifications.TextType.sender, (byte) 1, sender));
+            if (title != null && !title.isEmpty()) {
+                content.add(new Notifications.NotificationActionRequest.TextElement(
+                        (byte) Notifications.TextType.title, (byte) 1, title));
+            }
+            content.add(new Notifications.NotificationActionRequest.TextElement(
+                    (byte) Notifications.TextType.text, (byte) 1,
+                    text == null ? "" : text));
+            Notifications.NotificationActionRequest.AdditionalParams extra =
+                    new Notifications.NotificationActionRequest.AdditionalParams();
+            short msgId = (short) (System.currentTimeMillis() & 0x7FFF);
+            HuaweiPacket pk = new Notifications.NotificationActionRequest(
+                    r.params(), msgId, type, content, sender, extra);
+            pk.complete = true;
+            sendPkt(pk);
+            Probe.post("hwnotify", "sent | " + sender);
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwnotify", "fail | " + t.getClass().getSimpleName() + ":" + t.getMessage());
+            return false;
+        }
+    }
 
     /** Forget the paired identity (next start pairs as a new device). */
     public void forget() {

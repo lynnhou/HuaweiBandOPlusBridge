@@ -42,6 +42,23 @@ OPPO 健康。**不需要华为运动健康在后台运行**，手环通知、�
 > 说明：参考实现为手表提供 RFCOMM 链路；本项目继续使用已验证的 BLE 链路。Band 2–11 等 BLE 设备
 > 走本 App；若你使用 GT/WATCH 系列且本 App 无法建链，请参考实现 APK 作为已验证方案。
 
+### 3.2.0 数据面打通（真机反馈：已连接但 0 条数据 / 手环无天气）
+
+真机（HUAWEI Band 9，设备型号 `Kimi-B29FB`）反馈：连接成功、LSPosed 已激活，但「已同步 0 条新记录」，心率/睡眠不进 OPPO 健康，手环也收不到天气与通知。逐层审查后定位并修复：
+
+| 断点 | 根因 | 修复 |
+|---|---|---|
+| 写入 0 条 | `Measurement` 强制 `sourceFingerprint` 为 **64 位小写 hex**；原实现传明文字符串，且 `enqueue()` 把异常全部静默吞掉 | 改为 SHA-256 hex；失败原因、样本数、待写入数全部显示在状态栏 |
+| Hook 不消费 | 直接写 SQLite 队列后没有 `notifyChange`，OPPO 健康的 ContentObserver 不会被唤醒 | 入队后通知 `HealthQueueProvider.URI` 与 `RECORDS_URI` |
+| 天气请求被拒 | `ownership/mode` 默认 `OFFICIAL`，`WeatherSnapshotProvider.requestRefresh` 直接返回 `OFFICIAL_MODE` | 启动时置为 `NATIVE`；**不调用**会去禁用 `com.mi.health` 的 `OwnershipController.takeOver()` |
+| 手环无天气 | `BandSyncService` 未实现 `Hooks.weather()` | 新增 `HuaweiWeatherSource`：请求 OPPO 健康刷新 → 读快照 → 转 Open-Meteo / WMO 格式交给 bandcore 的 `WeatherSync`；并监听快照更新即时下发 |
+| 手环无通知 | 协议栈没有通知下发 API，App 也没有通知监听 | `BandSession.sendNotification()` + `BridgeNotificationListener`（用户需在系统设置开启「通知使用权」） |
+| 手环未下发用户资料 | `Hooks.profile()` 未实现 | 下发中性默认资料以激活手环的卡路里/心率功能 |
+| 无法定位问题 | 状态只显示「0 条」，异常全被吞 | 状态栏显示样本格数、睡眠晚数、待写入条数、最近数据时间、链路阶段与错误 |
+
+> `miband11_…` 前缀是 `OHealthDeviceHook` 识别桥接设备的**硬约束，不能改**；状态栏已改称「桥接ID」并注明用途，真实型号单独显示。
+> 天气图标使用 OPPO 天气码 → WMO 的近似映射（保留晴/多云/雨/雪/雷雨类别），非逐码精确对应。
+
 ## 环境要求（很重要）
 
 - **LSPosed 2.2.0+（实现 libxposed API 102）或 Vector**。旧版 LSPosed 不认识 API 102 模块，

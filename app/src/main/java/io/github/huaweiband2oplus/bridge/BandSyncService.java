@@ -7,34 +7,96 @@ import android.app.PendingIntent;
 import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
+import android.database.ContentObserver;
+import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 
 import io.github.bandbridge.core.BandSession;
+import io.github.bandbridge.core.data.DeviceInit;
+import io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs;
 
-/** Foreground owner of the BLE session. bandcore handles scan, HiChain auth and minute sync. */
+/** Foreground owner of the BLE session, the weather hand-off and phone-to-band notifications. */
 public final class BandSyncService extends Service {
     private static final String TAG = "HuaweiOplusBridge";
     public static final String ACTION_START = "io.github.huaweiband2oplus.bridge.START";
     public static final String ACTION_STOP = "io.github.huaweiband2oplus.bridge.STOP";
     private static final int NOTIFICATION_ID = 2026;
     private static final String CHANNEL = "band_bridge";
-    private static volatile boolean running;
     private static final long SCAN_HINT_MS = 45_000L;
+    private static final long WEATHER_PERIOD_MS = 30L * 60_000L;
+    private static final Uri WEATHER_UPDATED = Uri.parse(
+            "content://io.github.huaweiband2oplus.bridge.oppo.weather/snapshot");
+
+    private static volatile boolean running;
+    private static volatile BandSyncService instance;
 
     private BandSession session;
     private android.os.Handler hintHandler;
     private long scanStartAt;
+    private ContentObserver weatherObserver;
 
     public static boolean isRunning() { return running; }
 
+    /** Called by the notification listener; safe when the service is not running. */
+    public static boolean pushNotification(String app, String title, String text, byte type) {
+        BandSyncService current = instance;
+        BandSession s = current == null ? null : current.session;
+        return s != null && s.sendNotification(app, title, text, type);
+    }
+
     @Override public void onCreate() {
         super.onCreate();
+        instance = this;
         createChannel();
         hintHandler = new android.os.Handler(android.os.Looper.getMainLooper());
         startForeground(NOTIFICATION_ID, notification("正在启动"));
+        takeNativeOwnership();
+        registerWeatherObserver();
+        scheduleWeather(60_000L);
     }
+
+    /** Single periodic weather refresh; replaces any pending tick. */
+    private void scheduleWeather(long delayMs) {
+        if (hintHandler == null) return;
+        hintHandler.removeCallbacks(weatherTick);
+        hintHandler.postDelayed(weatherTick, delayMs);
+    }
+
+    /**
+     * The OPPO Health hook only publishes weather / forwards notifications while the bridge owns
+     * the band. Do NOT call OwnershipController.takeOver(): that path disables com.mi.health,
+     * which has nothing to do with a Huawei band. Just flip the mode flag.
+     */
+    private void takeNativeOwnership() {
+        try {
+            LocalPrefs.open(getApplicationContext(), "ownership").edit()
+                    .putString("mode", "NATIVE").commit();
+        } catch (Throwable failure) {
+            Log.w(TAG, "ownership flag failed", failure);
+        }
+    }
+
+    private void registerWeatherObserver() {
+        try {
+            weatherObserver = new ContentObserver(hintHandler) {
+                @Override public void onChange(boolean selfChange) {
+                    BandSession s = session;
+                    if (s != null && s.isReady()) s.weatherChanged();
+                }
+            };
+            getContentResolver().registerContentObserver(WEATHER_UPDATED, false, weatherObserver);
+        } catch (Throwable ignored) { }
+    }
+
+    private final Runnable weatherTick = () -> {
+        if (!running) return;
+        HuaweiWeatherSource.requestRefresh(BandSyncService.this);
+        BandSession s = session;
+        if (s != null && s.isReady()) s.weatherChanged();
+        scheduleWeather(WEATHER_PERIOD_MS);
+    };
 
     private void scheduleScanHint() {
         if (hintHandler == null) return;
@@ -48,10 +110,13 @@ public final class BandSyncService extends Service {
                 notifyStatus(hint);
             }
         }, SCAN_HINT_MS);
+        // Keep the periodic weather refresh alive across the scan hint reset.
+        scheduleWeather(WEATHER_PERIOD_MS);
     }
 
     private void cancelScanHint() {
         if (hintHandler != null) hintHandler.removeCallbacksAndMessages(null);
+        scheduleWeather(WEATHER_PERIOD_MS);
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -76,6 +141,13 @@ public final class BandSyncService extends Service {
                         }
                         case "ready" -> {
                             cancelScanHint();
+                            hintHandler.post(() -> {
+                                BandSession s = session;
+                                if (s == null) return;
+                                s.syncNow();
+                                s.weatherChanged();
+                                HuaweiWeatherSource.requestRefresh(BandSyncService.this);
+                            });
                             yield "手环已连接，数据同步中";
                         }
                         case "lost" -> "连接断开，正在重连";
@@ -91,6 +163,19 @@ public final class BandSyncService extends Service {
                 @Override public void onData(int newSamples) {
                     HealthBridge.sync(BandSyncService.this, session);
                 }
+
+                @Override public org.json.JSONObject weather() {
+                    return HuaweiWeatherSource.read(BandSyncService.this);
+                }
+
+                @Override public void weatherNeeded() {
+                    HuaweiWeatherSource.requestRefresh(BandSyncService.this);
+                }
+
+                @Override public DeviceInit.Profile profile() {
+                    // Neutral defaults keep the band's calorie/HR features active after pairing.
+                    return new DeviceInit.Profile(170, 60f, 1990, 1, 1, 1);
+                }
             });
             session.start();
             notifyStatus("正在搜索手环");
@@ -104,11 +189,17 @@ public final class BandSyncService extends Service {
 
     @Override public void onDestroy() {
         running = false;
-        cancelScanHint();
+        if (hintHandler != null) hintHandler.removeCallbacksAndMessages(null);
+        if (weatherObserver != null) {
+            try { getContentResolver().unregisterContentObserver(weatherObserver); }
+            catch (Throwable ignored) { }
+            weatherObserver = null;
+        }
         if (session != null) {
             try { session.stop(); } catch (Throwable ignored) { }
             session = null;
         }
+        instance = null;
         super.onDestroy();
     }
 
