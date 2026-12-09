@@ -48,7 +48,10 @@ public final class DeviceImageStore {
             LocalPrefs state = LocalPrefs.open(context, "band-state");
             if (!state.getBoolean("registered", false)) return "";
             LocalPrefs image = LocalPrefs.open(context, PREF);
+            // Keep the same gating as refreshIfNeeded: a stale Xiaomi-era row must never
+            // produce a URI that openFile() cannot resolve.
             if (!SOURCE.equals(image.getString("source", ""))) return "";
+            if (!PICK.equals(image.getString("pick", ""))) return "";
             if (!state.getString("modelId", "").equals(image.getString("model", ""))) return "";
             File file = new File(image.getString("file", ""));
             if (!file.isFile() || file.length() == 0) return "";

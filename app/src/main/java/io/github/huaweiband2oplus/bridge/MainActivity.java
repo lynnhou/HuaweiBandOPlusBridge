@@ -19,6 +19,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.graphics.Insets;
@@ -48,7 +49,6 @@ public class MainActivity extends AppCompatActivity {
     private View headerView;
     private View contentRoot;
     private TextView statusChip;
-    private TextView linkChip;
     private TextView statusHeadline;
     private TextView deviceName;
     private TextView deviceBadge;
@@ -72,13 +72,18 @@ public class MainActivity extends AppCompatActivity {
     @Override protected void onResume() {
         super.onResume();
         refresh();
+        // An in-place update kills the process; restore the bridge without making the user
+        // tap "connect" again. Only when the user had explicitly enabled it before.
+        if (BridgePrefs.isEnabled(this) && !BandSyncService.isRunning()
+                && missingRequiredPermissions().isEmpty()) {
+            startBandService();
+        }
     }
 
     private void bindViews() {
         headerView = findViewById(R.id.header_view);
         contentRoot = findViewById(R.id.content_root);
         statusChip = findViewById(R.id.status_chip);
-        linkChip = findViewById(R.id.link_chip);
         statusHeadline = findViewById(R.id.status_headline);
         deviceName = findViewById(R.id.device_name);
         deviceBadge = findViewById(R.id.device_badge);
@@ -132,6 +137,7 @@ public class MainActivity extends AppCompatActivity {
         startButton.setOnClickListener(v -> {
             if (BandSyncService.isRunning()) {
                 stopService(new Intent(this, BandSyncService.class));
+                BridgePrefs.setEnabled(this, false);   // a deliberate stop must survive reboot
                 BridgePrefs.setStatus(this, "已停止");
                 refresh();
             } else if (checkPermissions()) {
@@ -154,54 +160,92 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    private boolean checkPermissions() {
+    /**
+     * Only the Bluetooth runtime permissions are a hard gate. Location is NOT required on
+     * Android 12+ ({@code BLUETOOTH_SCAN} declares neverForLocation), and POST_NOTIFICATIONS
+     * only affects the status notification's visibility - neither should block connecting.
+     * ColourOS keeps "Nearby devices" and "Location" as separate toggles; the old gate asked
+     * for all four at once and printed a misleading "needs Bluetooth and location" toast even
+     * when the user had already granted everything relevant.
+     */
+    private static String[] requiredPermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            String[] needed = {Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT};
-            for (String permission : needed) {
-                if (ActivityCompat.checkSelfPermission(this, permission)
-                        != PackageManager.PERMISSION_GRANTED) {
-                    ActivityCompat.requestPermissions(this, needed, PERMISSION_REQUEST);
-                    return false;
-                }
-            }
+            return new String[]{Manifest.permission.BLUETOOTH_CONNECT,
+                    Manifest.permission.BLUETOOTH_SCAN};
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-                && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
-                != PackageManager.PERMISSION_GRANTED) {
-            ActivityCompat.requestPermissions(this,
-                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, PERMISSION_REQUEST);
-            return false;
+        return new String[]{Manifest.permission.ACCESS_FINE_LOCATION};
+    }
+
+    private List<String> missingRequiredPermissions() {
+        List<String> missing = new ArrayList<>();
+        for (String permission : requiredPermissions()) {
+            if (ActivityCompat.checkSelfPermission(this, permission)
+                    != PackageManager.PERMISSION_GRANTED) missing.add(permission);
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this,
-                        new String[]{Manifest.permission.POST_NOTIFICATIONS}, PERMISSION_REQUEST);
-                return false;
-            }
-        }
-        return true;
+        return missing;
+    }
+
+    private boolean checkPermissions() {
+        List<String> missing = missingRequiredPermissions();
+        if (missing.isEmpty()) return true;
+        ActivityCompat.requestPermissions(this, missing.toArray(new String[0]), PERMISSION_REQUEST);
+        return false;
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
             @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == PERMISSION_REQUEST && grantResults.length > 0) {
-            boolean allGranted = true;
-            for (int result : grantResults) {
-                if (result != PackageManager.PERMISSION_GRANTED) { allGranted = false; break; }
+        if (requestCode != PERMISSION_REQUEST) return;
+        // Trust the live permission state, not grantResults: ColorOS may return an empty array
+        // or a stale denial even when the toggle in Settings is already on.
+        List<String> missing = missingRequiredPermissions();
+        if (missing.isEmpty()) { startBandService(); return; }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.perm_title)
+                .setMessage(getString(R.string.perm_message, permissionLabel(missing)))
+                .setPositiveButton(R.string.perm_retry, (d, w) -> startBandService())
+                .setNeutralButton(R.string.perm_settings, (d, w) -> openAppSettings())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private String permissionLabel(List<String> missing) {
+        List<String> labels = new ArrayList<>();
+        for (String p : missing) {
+            if (Manifest.permission.BLUETOOTH_CONNECT.equals(p)
+                    || Manifest.permission.BLUETOOTH_SCAN.equals(p)) {
+                if (!labels.contains("附近的设备")) labels.add("附近的设备");
+            } else if (Manifest.permission.ACCESS_FINE_LOCATION.equals(p)) {
+                labels.add("位置信息");
+            } else {
+                labels.add(p);
             }
-            if (allGranted) startBandService();
-            else Toast.makeText(this, "需要蓝牙与定位权限才能连接手环", Toast.LENGTH_LONG).show();
+        }
+        return String.join("、", labels);
+    }
+
+    private void openAppSettings() {
+        try {
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            intent.setData(Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        } catch (Throwable ignored) {
+            Toast.makeText(this, "请在系统设置中开启 O2O 的「附近的设备」权限", Toast.LENGTH_LONG).show();
         }
     }
 
     private void startBandService() {
-        Intent intent = new Intent(this, BandSyncService.class);
-        intent.setAction(BandSyncService.ACTION_START);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent);
-        else startService(intent);
-        BridgePrefs.setStatus(this, "正在启动");
+        BridgePrefs.setEnabled(this, true);   // persisted so update / reboot can restore it
+        try {
+            Intent intent = new Intent(this, BandSyncService.class);
+            intent.setAction(BandSyncService.ACTION_START);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent);
+            else startService(intent);
+            BridgePrefs.setStatus(this, "正在启动");
+        } catch (Throwable failure) {
+            BridgePrefs.setStatus(this, "启动失败：" + failure.getClass().getSimpleName());
+            Toast.makeText(this, "服务启动被系统拒绝，请重新打开 O2O 后重试", Toast.LENGTH_LONG).show();
+        }
         refresh();
     }
 
@@ -211,26 +255,31 @@ public class MainActivity extends AppCompatActivity {
 
     private void refresh() {
         boolean running = BandSyncService.isRunning();
-
-        statusChip.setText(running ? R.string.status_running : R.string.status_stopped);
-        applyChip(statusChip, running ? STATE_OK : STATE_OFF);
-
         String error = BridgePrefs.error(this);
-        boolean linkOk = error.isEmpty();
-        linkChip.setText(linkOk ? R.string.link_ok : R.string.diag_warn);
-        linkChip.setBackgroundResource(linkOk ? R.drawable.chip_accent : R.drawable.chip_warn);
-        linkChip.setTextColor(getResources().getColor(linkOk ? R.color.accent : R.color.warn));
+
+        // Exactly ONE status pill. "已停止" + "正常" side by side was contradictory.
+        if (!running) {
+            statusChip.setText(R.string.status_stopped);
+            applyChip(statusChip, STATE_OFF);
+        } else if (!error.isEmpty()) {
+            statusChip.setText(R.string.status_attention);
+            applyChip(statusChip, STATE_WARN);
+        } else {
+            statusChip.setText(R.string.status_running);
+            applyChip(statusChip, STATE_OK);
+        }
 
         String headline = BridgePrefs.headline(this);
         statusHeadline.setText(headline.isEmpty() ? BridgePrefs.status(this) : headline);
 
         String device = BridgePrefs.device(this);
-        deviceName.setText(device.isEmpty() ? getString(R.string.status_idle) : device);
+        deviceName.setText(device.isEmpty() ? getString(R.string.device_none) : device);
         deviceBadge.setText(getString(BandCatalog.watchForm(device)
                 ? R.string.device_badge_watch : R.string.device_badge_band));
         applyChip(deviceBadge, STATE_OK);
 
-        bridgeId.setText(shortId(BridgePrefs.deviceId(this)));
+        // Never show the raw OPPO binding id (an upstream Xiaomi-flavoured string).
+        bridgeId.setText(BridgePrefs.publicBridgeId(this));
 
         metricSamples.setText(String.valueOf(BridgePrefs.samples(this)));
         metricNights.setText(String.valueOf(BridgePrefs.nights(this)));
@@ -393,6 +442,15 @@ public class MainActivity extends AppCompatActivity {
         rows.add(new DiagRow(btState, R.drawable.ic_bluetooth,
                 getString(R.string.diag_bluetooth), btDesc, chipText(btState)));
 
+        // Runtime permission state, so a wrong "needs permission" toast can be diagnosed.
+        List<String> permMissing = missingRequiredPermissions();
+        int permState = permMissing.isEmpty() ? STATE_OK : STATE_WARN;
+        String permDesc = permMissing.isEmpty()
+                ? getString(R.string.diag_perm_ok)
+                : getString(R.string.diag_perm_missing, permissionLabel(permMissing));
+        rows.add(new DiagRow(permState, R.drawable.ic_link,
+                getString(R.string.diag_perm), permDesc, chipText(permState)));
+
         String bondedDesc;
         int bondedState;
         if (wearables.isEmpty()) {
@@ -462,8 +520,4 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private static String shortId(String id) {
-        if (id == null || id.length() < 12) return id == null ? "?" : id;
-        return id.substring(0, 11) + "…";
-    }
 }

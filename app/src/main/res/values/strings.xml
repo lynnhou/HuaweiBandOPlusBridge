@@ -13,14 +13,16 @@
     <string name="section_diag">环境诊断</string>
     <string name="section_guide">使用说明</string>
 
-    <string name="status_initial">尚未启动</string>
+    <string name="status_initial">尚未启动桥接</string>
     <string name="status_idle">等待连接</string>
     <string name="status_running">运行中</string>
     <string name="status_stopped">已停止</string>
+    <string name="status_attention">需关注</string>
+    <string name="device_none">未连接设备</string>
 
     <string name="label_device">连接设备</string>
-    <string name="label_bridge_id">OPPO 侧桥接 ID</string>
-    <string name="label_bridge_id_hint">OPPO 健康识别用内部标识，非手环型号</string>
+    <string name="label_bridge_id">桥接通道</string>
+    <string name="label_bridge_id_hint">OPPO 健康绑定标识固定不变，确保更新后不重新配对；原始内部 ID 已隐藏</string>
     <string name="label_metrics">同步概览</string>
     <string name="metric_samples">样本格数</string>
     <string name="metric_nights">睡眠晚数</string>
@@ -45,6 +47,14 @@
     <string name="btn_notify">通知使用权</string>
     <string name="btn_notify_hint">手机通知推送到手环</string>
 
+    <string name="perm_title">连接权限</string>
+    <string name="perm_message">O2O 还需要「%1$s」权限。若系统设置里已显示允许，可直接点「仍要连接」，桥接会按已有配对自动重连。</string>
+    <string name="perm_retry">仍要连接</string>
+    <string name="perm_settings">去设置</string>
+
+    <string name="diag_perm">运行权限</string>
+    <string name="diag_perm_ok">附近的设备已授权 · 连接无需定位权限</string>
+    <string name="diag_perm_missing">缺少 %1$s 授权</string>
     <string name="diag_initial">检测中…</string>
     <string name="diag_lsposed">LSPosed 模块</string>
     <string name="diag_lsposed_ok">已激活 · OPPO 健康已加载</string>
@@ -73,5 +83,5 @@
     <string name="device_badge_watch">手表</string>
     <string name="device_badge_band">手环</string>
 
-    <string name="guide_text">【独占直连】手环同一时间只能被一个 App 连接，需先让它脱离华为运动健康。\n\n① 环境：Android 15+ / ColorOS、已 Root（KernelSU 或 Magisk）、LSPosed API 102。\n\n② 在 LSPosed 启用 O2O，作用域勾选 com.heytap.health、com.heytap.mydevices、com.coloros.alarmclock，重启手机，并打开一次 OPPO 健康让账户被采纳。\n\n③ 华为运动健康 → 设备 → 断开 / 删除手环（不要只退出登录）；无需历史数据可直接卸载。\n\n④ 系统设置 → 应用 → 华为运动健康 → 权限 → 关闭「附近的设备」，防止后台抢连。\n\n⑤ GT / WATCH 类手表先在系统蓝牙中配对；本页「系统蓝牙设置」可快速前往。\n\n⑥ 回到 O2O 点「开始连接手环」，首次配对请在手表 / 手环上确认。\n\n⑦ 数据：步数 / 心率 / 血氧 / 睡眠每分钟拉取并写入 OPPO 健康；上方「同步概览」显示样本、睡眠与队列状态。\n\n⑧ 天气与通知：连接成功后自动请求 OPPO 健康天气刷新（需定位权限）；点「通知使用权」授权后，微信 / QQ / 短信等即可推送到手环。</string>
+    <string name="guide_text">【独占直连】手环同一时间只能被一个 App 连接，需先让它脱离华为运动健康。\n\n① 环境：Android 15+ / ColorOS、已 Root（KernelSU 或 Magisk）、LSPosed API 102。\n\n② 在 LSPosed 启用 O2O，作用域勾选 com.heytap.health、com.heytap.mydevices、com.coloros.alarmclock，重启手机，并打开一次 OPPO 健康让账户被采纳。\n\n③ 华为运动健康 → 设备 → 断开 / 删除手环（不要只退出登录）；无需历史数据可直接卸载。\n\n④ 系统设置 → 应用 → 华为运动健康 → 权限 → 关闭「附近的设备」，防止后台抢连。\n\n⑤ GT / WATCH 类手表先在系统蓝牙中配对；本页「系统蓝牙设置」可快速前往。\n\n⑥ 回到 O2O 点「开始连接手环」，首次配对请在手表 / 手环上确认。\n\n⑦ 数据：步数 / 心率 / 血氧 / 睡眠每分钟拉取并写入 OPPO 健康；上方「同步概览」显示样本、睡眠与队列状态。\n\n⑧ 天气与通知：连接成功后自动请求 OPPO 健康天气刷新（本 App 已不需要定位权限）；点「通知使用权」授权后，微信 / QQ / 短信等即可推送到手环。\n\n⑨ 更新不掉配对：覆盖安装或重启后桥接自动恢复，手环无需重新确认配对；OPPO 健康绑定标识保持不变，历史数据不中断。</string>
 </resources>

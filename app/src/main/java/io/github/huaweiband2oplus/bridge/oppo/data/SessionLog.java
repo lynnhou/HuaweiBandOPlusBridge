@@ -118,7 +118,7 @@ public final class SessionLog {
                 .withZone(ZoneId.systemDefault()).format(Instant.now());
         File out = new File(dir, BUNDLE + "-" + stamp + ".zip");
         StringBuilder text = new StringBuilder();
-        text.append("miband-oplusbridge debug\n");
+        text.append("O2O bridge debug\n");
         File live = new File(context.getNoBackupFilesDir(), "live-status.txt");
         if (live.isFile() && live.length() < 512) {
             text.append("live-status ").append(new String(Files.readAllBytes(live.toPath()), StandardCharsets.UTF_8).trim()).append('\n');
@@ -225,7 +225,7 @@ public final class SessionLog {
     }
 
     private static String readme() {
-        return "miband-oplusbridge 调试包\n"
+        return "O2O 桥接调试包\n"
                 + "band-debug.txt：会话日志（已去除 MAC 与控制字符）\n"
                 + "transport-observation.json：最近一次连接的传输参数（SPP/GATT、鉴权分支、RFCOMM）\n"
                 + "captures/*.jsonl：协议消息采集，一行一条，payloadBase64 是原始帧；\n"

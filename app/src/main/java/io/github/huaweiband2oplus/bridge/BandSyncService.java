@@ -51,8 +51,20 @@ public final class BandSyncService extends Service {
         instance = this;
         createChannel();
         hintHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-        startForeground(NOTIFICATION_ID, notification("正在启动"));
+        try {
+            startForeground(NOTIFICATION_ID, notification("正在启动"));
+        } catch (Throwable failure) {
+            // A background FGS start after an update can be refused by Android 12+. BLE still
+            // works without the notification; MainActivity will re-foreground on next open.
+            Log.w(TAG, "foreground start unavailable: " + failure.getClass().getSimpleName());
+        }
         takeNativeOwnership();
+        // An in-place update changes the picture URI. Bump the card revision once so every
+        // Health / device-space process re-reads bandDisplay and drops its stale default icon.
+        try {
+            new io.github.huaweiband2oplus.bridge.oppo.data.BandStateRepository(
+                    getApplicationContext()).noteDeviceImage();
+        } catch (Throwable ignored) { }
         registerWeatherObserver();
         scheduleWeather(60_000L);
     }

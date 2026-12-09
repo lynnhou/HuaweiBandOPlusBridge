@@ -30,6 +30,7 @@ public final class DeviceCardProvider extends ContentProvider {
     public static final Uri URI = Uri.parse("content://" + AUTHORITY + "/device_info_table_new");
     private static final String HOST = "com.heytap.mydevices";
     private static final String HEALTH = "com.heytap.health";
+    private static final String SELF_PKG = "io.github.huaweiband2oplus.bridge";
     private static final String[] COLUMNS = {"device_id", "device_mac", "device_data", "authority"};
 
     @Override public boolean onCreate() { return true; }
@@ -163,6 +164,8 @@ public final class DeviceCardProvider extends ContentProvider {
                 .put("mDeviceType", BandCatalog.spaceType(shapeModel(state)))
                 .put("iconUrl", icon)
                 .put("mIconUrl", icon)
+                .put("icon2DUrl", icon)
+                .put("mIcon2DUrl", icon)
                 .put("mBatteryInfoList", batteries)
                 .put("mBatteryList", levels)
                 .put("connection", connection)
@@ -244,9 +247,20 @@ public final class DeviceCardProvider extends ContentProvider {
         return name.isEmpty() ? state.getString("modelId", "") : name;
     }
 
-    private static String spaceIcon(io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
-        return "android.resource://com.heytap.mydevices/drawable/"
-                + BandCatalog.spaceIcon(shapeModel(state));
+    /**
+     * Bundled Huawei device render exposed as an {@code android.resource://} URI.
+     *
+     * <p>The previous private-file {@code content://} URI depended on an async asset copy and
+     * on the Health process passing our {@code openFile()} caller check. Any race or stale
+     * cache left Health showing its own default (wrong) picture. A resource URI is available
+     * the instant the APK is installed, survives in-place updates, and Glide in the Health
+     * process resolves it directly. The shape is chosen from the real Huawei model.</p>
+     */
+    private static String resourceIcon(
+            io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
+        boolean watch = BandCatalog.watchForm(shapeModel(state));
+        return "android.resource://" + SELF_PKG + "/drawable/"
+                + (watch ? "huawei_watch" : "huawei_band9");
     }
 
     @Override public String getType(Uri uri) {
@@ -274,22 +288,14 @@ public final class DeviceCardProvider extends ContentProvider {
     }
 
     private String bodyIcon(io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
-        String body = imageUri(getContext(), state);
-        return body.isEmpty() ? spaceIcon(state) : body;
+        return resourceIcon(state);
     }
 
-    static String imageUri(Context context, io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
-        if (context == null || state == null || !state.getBoolean("registered", false)) return "";
-        try {
-            var image = io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs.open(context, "device-image");
-            if (!state.getString("modelId", "").equals(image.getString("model", ""))) return "";
-            File file = new File(image.getString("file", ""));
-            if (!file.isFile() || file.length() == 0) return "";
-            long version = image.getLong("version", 0);
-            return "content://" + AUTHORITY + "/device_image/miband-body-" + version + ".png";
-        } catch (RuntimeException unavailable) {
-            return "";
-        }
+    /** Stable bundled-resource URI handed to the Health hook (Glide loads it directly). */
+    static String imageUri(Context context,
+            io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
+        if (state == null || !state.getBoolean("registered", false)) return "";
+        return resourceIcon(state);
     }
 
     @Override public Uri insert(Uri uri, ContentValues values) {

@@ -1961,7 +1961,9 @@ public final class OHealthDeviceHook {
 
     private static boolean ourBand(Object mac, Object deviceId) {
         String id = deviceId == null ? "" : String.valueOf(deviceId);
-        if (id.startsWith("miband11_")) return true;
+        // Neutral id for fresh installs, upstream id for already-bound devices. Both must be
+        // recognised or an in-place update would drop the card from OPPO Health.
+        if (id.startsWith("o2o_hw_") || id.startsWith("miband11_")) return true;
         return ourMac(mac);
     }
 

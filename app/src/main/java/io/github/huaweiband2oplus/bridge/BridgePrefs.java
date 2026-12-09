@@ -11,9 +11,11 @@ import java.util.UUID;
 /**
  * Local identity shared by the BLE session and the OPPO Health hook side.
  *
- * <p>The OPPO bridge hook recognises a band by a {@code miband11_} prefixed id and by a MAC
- * shaped value. Huawei's BLE stack already persists a locally administered fake MAC in
- * {@code bandbridge_auth}; we reuse it so the same device stays stable across restarts.</p>
+ * <p>The bridge device id is the exact string OPPO Health uses to bind the wearable. It must
+ * stay byte-for-byte stable across app updates: rotating it would make OPPO Health treat the
+ * band as a brand new device, orphaning the pairing and every historical record. New
+ * installations use the neutral {@code o2o_hw_} prefix; installs that already carry the
+ * upstream {@code miband11_} id keep it verbatim (see {@link #isBridgeId}).</p>
  *
  * <p>Besides the identity, this holds the latest sync metrics as individual keys so the UI
  * can render a real dashboard instead of parsing a multi-line string.</p>
@@ -22,11 +24,22 @@ public final class BridgePrefs {
     private static final String FILE = "bridge_prefs";
     private static final String KEY_MAC = "oppo_mac";
     private static final String KEY_DEVICE_ID = "oppo_device_id";
+    private static final String KEY_ENABLED = "bridge_enabled";
+
+    /** Neutral prefix used for brand-new installations. */
+    public static final String ID_PREFIX = "o2o_hw_";
+    /** Upstream prefix kept for compatibility with already-bound devices. */
+    public static final String ID_PREFIX_LEGACY = "miband11_";
 
     private BridgePrefs() {}
 
     private static SharedPreferences prefs(Context context) {
         return context.getApplicationContext().getSharedPreferences(FILE, Context.MODE_PRIVATE);
+    }
+
+    /** True for any bridge id this app has ever issued (new neutral or legacy upstream). */
+    public static boolean isBridgeId(String id) {
+        return id != null && (id.startsWith(ID_PREFIX) || id.startsWith(ID_PREFIX_LEGACY));
     }
 
     /** Locally administered MAC (02:xx:xx:xx:xx:xx), persisted once and reused. */
@@ -42,20 +55,40 @@ public final class BridgePrefs {
         return mac;
     }
 
-    /** The synthetic band id OPPO Health expects. */
+    /**
+     * The synthetic band id OPPO Health expects. An already stored id is returned untouched,
+     * so an in-place update never re-binds the device.
+     */
     public static String deviceId(Context context) {
         SharedPreferences p = prefs(context);
         String id = p.getString(KEY_DEVICE_ID, null);
-        if (id != null && id.startsWith("miband11_")) return id;
+        if (isBridgeId(id)) return id;
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256")
                     .digest(mac(context).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            id = "miband11_" + HexFormat.of().formatHex(digest);
+            id = ID_PREFIX + HexFormat.of().formatHex(digest);
         } catch (Exception impossible) {
             throw new IllegalStateException("DEVICE_ID_UNAVAILABLE", impossible);
         }
         p.edit().putString(KEY_DEVICE_ID, id).apply();
         return id;
+    }
+
+    /** Human-facing alias shown in the UI; never exposes the raw internal binding id. */
+    public static String publicBridgeId(Context context) {
+        String id = deviceId(context);
+        String hex = id.contains("_") ? id.substring(id.lastIndexOf('_') + 1) : id;
+        if (hex.length() > 6) hex = hex.substring(0, 6);
+        return "O2O-HW-" + hex.toUpperCase(Locale.ROOT);
+    }
+
+    /** Persist the user's intent so an update / reboot can restore the bridge automatically. */
+    public static void setEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply();
+    }
+
+    public static boolean isEnabled(Context context) {
+        return prefs(context).getBoolean(KEY_ENABLED, false);
     }
 
     public static void setStatus(Context context, String status) {

@@ -5,6 +5,24 @@
 把华为手环 / 手表（重点适配 Band 9）的健康数据通过 BLE 直接读到本机，再借助 LSPosed 模块写入
 OPPO 健康。**不需要华为运动健康在后台运行**，手环通知、天气、系统级采集与数据入表均由本机桥接完成。
 
+### 3.4.0 更新不掉配对 / 权限与界面收尾（真机反馈）
+
+真机反馈：更新后 App 显示「等待连接」，点连接却提示要蓝牙和定位权限（权限其实都给了）；OPPO 健康已正常连接并显示「华为手环 9」，但设备图仍不对；当前状态同时出现「已停止」和「正常」两个胶囊；桥接 ID 是 `miband11_18…`；更新后配对似乎掉了；图标里蓝色 O 与蓝色背景重叠。逐项定位与修复：
+
+| 反馈 | 根因 | 修复 |
+|---|---|---|
+| 提示需要蓝牙 / 定位权限，但都给过了 | `checkPermissions()` 把 4 组权限一起当硬门槛；`BLUETOOTH_SCAN` 未声明 `neverForLocation`，Android 12+ 因此连带要求定位；失败文案写死「需要蓝牙与定位权限」，ColorOS 返回空 `grantResults` 时还静默失败 | `BLUETOOTH_SCAN` 加 `usesPermissionFlags="neverForLocation"`，定位权限降到 `maxSdkVersion=30`；连接只以 `BLUETOOTH_CONNECT` + `BLUETOOTH_SCAN` 为硬门槛，`POST_NOTIFICATIONS` 不再阻塞；以**实时授权状态**为准，缺失时显示精确权限名并提供「仍要连接」/「去设置」；环境诊断新增「运行权限」行 |
+| 「当前状态」后面同时显示「已停止」和「正常」 | 标题右侧并排了 `status_chip` 与 `link_chip` 两个胶囊 | 移除 `link_chip`，只保留**一个**综合状态：已停止 / 需关注 / 运行中；链路阶段与错误保留在「环境诊断 → 数据链路」 |
+| OPPO 侧桥接 ID 是 `miband11_18…`（小米手环字样） | 沿用上游小米手环桥接模块的 ID 前缀 | 全新安装改用中性 `o2o_hw_` 前缀，Hook 同时兼容新旧两种；**已绑定设备的 ID 原样保留**（改动会让 OPPO 健康当成新设备、丢历史数据）；App 界面只显示 `O2O-HW-XXXXXX` 别名，原始内部 ID 不再露出 |
+| 更新软件后配对掉了 | 覆盖安装会杀掉进程，前台服务不会自动回来，用户必须重新点连接甚至重新确认配对 | 新增 `BootReceiver` 监听 `MY_PACKAGE_REPLACED` / `BOOT_COMPLETED` 自动拉起服务；持久化「已启用」意图，`MainActivity.onResume()` 兜底恢复；配对密钥（`bandbridge_pair` / `bandbridge_auth` / `bandbridge_link`）与绑定 ID 都在 SharedPreferences，覆盖安装不会丢，**无需重新配对** |
+| 设备图片仍不是华为手环 9 | 旧实现用私有文件 `content://`，依赖异步拷贝 + 跨进程 `openFile()` 校验；竞态或宿主缓存失效时会回退到 OPPO 自带默认图 | 内置 PNG 同时放进 `res/drawable-nodpi`，改用 `android.resource://` URI：Glide 直接加载、安装即生效、覆盖更新稳定；补齐 `icon2DUrl` / `mIcon2DUrl` 字段；服务启动时递增卡片 revision 强制宿主重新拉卡 |
+| 图标里蓝色 O 与蓝色背景重叠 | 左节点填充色与背景同为 `#0A59F7` | 两个 O 改为**白色外环 + 品牌色内芯**（HarmonyOS 蓝 / OPPO 绿），白环把节点从蓝底上框出来 |
+
+> 设备图仍是内置绘制的形态示意图（非华为官方产品照），替换 `app/src/main/assets/` 与
+> `app/src/main/res/drawable-nodpi/` 下同名 PNG 即可换成官方渲染图。
+> 权限说明：Android 12+ 起 BLE 扫描不再需要定位权限；`POST_NOTIFICATIONS` 只影响状态通知的可见性，
+> 不授予也能正常桥接数据。
+
 ### 3.3.0 设备身份与系统风格（真机已验证数据面）
 
 真机确认：运动数据、心率、血氧已同步到 OPPO 健康；手机通知与天气也已下发到手环。睡眠数据待手环重新产生记录后验证。本版解决「名称是代码、图片不对、界面不好看」：
@@ -73,7 +91,7 @@ OPPO 健康。**不需要华为运动健康在后台运行**，手环通知、�
 | 手环未下发用户资料 | `Hooks.profile()` 未实现 | 下发中性默认资料以激活手环的卡路里/心率功能 |
 | 无法定位问题 | 状态只显示「0 条」，异常全被吞 | 状态栏显示样本格数、睡眠晚数、待写入条数、最近数据时间、链路阶段与错误 |
 
-> `miband11_…` 前缀是 `OHealthDeviceHook` 识别桥接设备的**硬约束，不能改**；状态栏已改称「桥接ID」并注明用途，真实型号单独显示。
+> 桥接 ID 是 OPPO 健康绑定设备的**唯一键**：已绑定设备必须原样保留，改动会让 OPPO 健康当成一台新设备并中断历史数据（这也正是「更新不掉配对」的要求）。3.4.0 起全新安装改用中性的 `o2o_hw_` 前缀（`OHealthDeviceHook` 同时兼容 `miband11_` 与 `o2o_hw_`），App 界面只显示 `O2O-HW-XXXXXX` 别名，不再向上游用户暴露 `miband11_…` 字样。
 > 天气图标使用 OPPO 天气码 → WMO 的近似映射（保留晴/多云/雨/雪/雷雨类别），非逐码精确对应。
 
 ## 环境要求（很重要）
@@ -87,7 +105,9 @@ OPPO 健康。**不需要华为运动健康在后台运行**，手环通知、�
 ## 安装
 
 1. 从 GitHub Actions 的最新构建下载 `huawei-band-oplus-bridge-debug` 工件中的 APK。
-2. 安装 APK（debug 签名；装过其它签名的旧版需先卸载）。
+2. 安装 APK（debug 签名；装过其它签名的旧版才需要先卸载）。**更新请直接覆盖安装，不要卸载**——
+   配对密钥与 OPPO 绑定 ID 都存在应用数据里，卸载会清空并需要重新配对；覆盖安装后
+   `BootReceiver` 会自动恢复桥接。
 3. 在 LSPosed 中启用「O2O」，作用域勾选 `com.heytap.health`、`com.heytap.mydevices`
    和 `com.coloros.alarmclock`，然后重启手机并打开一次 OPPO 健康。
 4. 打开 O2O，授予「附近的设备」权限，点「开始连接手环」。首次绑定时按手环屏幕提示确认。

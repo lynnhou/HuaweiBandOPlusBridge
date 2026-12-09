@@ -46,6 +46,9 @@ jobs:
           unzip -l "$APK" | grep -E 'classes.*\.dex' | head -5
           # Bundled Huawei device pictures must ship in the APK (no Xiaomi download).
           unzip -l "$APK" | grep -E 'assets/huawei_(band9|watch)\.png'
+          # Resource copies feed the android.resource:// URI used by the Health card.
+          test -s app/src/main/res/drawable-nodpi/huawei_band9.png
+          test -s app/src/main/res/drawable-nodpi/huawei_watch.png
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

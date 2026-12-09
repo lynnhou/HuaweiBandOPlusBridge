@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Adaptive-icon foreground. Bridge arc linking a HarmonyOS node (left, blue)
-     to an OPPO node (right, green); three dots ride the arc as flowing data.
+<!-- Adaptive-icon foreground. Bridge arc linking a HarmonyOS node (left, blue core)
+     to an OPPO node (right, green core). Both nodes now have a WHITE outer ring:
+     a solid blue node on a blue background was invisible ("overlapping"), so the
+     outer ring is white and the brand colour is kept as the inner core.
      All geometry stays inside the 66dp safe zone (x/y 21..87). -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -35,19 +37,19 @@
         android:fillColor="#FFFFFF"
         android:pathData="M63.5,51.5 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0" />
 
-    <!-- left node: HarmonyOS blue ring -->
+    <!-- left node: HarmonyOS — white outer ring, blue inner core -->
     <path
-        android:fillColor="#0A59F7"
+        android:fillColor="#FFFFFF"
         android:pathData="M34,59 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M34,59 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
+        android:fillColor="#0A59F7"
+        android:pathData="M34,59 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
 
-    <!-- right node: OPPO green ring -->
+    <!-- right node: OPPO — matching white outer ring, green inner core -->
     <path
-        android:fillColor="#25B865"
+        android:fillColor="#FFFFFF"
         android:pathData="M74,59 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0" />
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M74,59 m-3.4,0 a3.4,3.4 0 1,0 6.8,0 a3.4,3.4 0 1,0 -6.8,0" />
+        android:fillColor="#25B865"
+        android:pathData="M74,59 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0" />
 </vector>

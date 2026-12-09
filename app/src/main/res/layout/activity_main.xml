@@ -119,21 +119,6 @@
                         android:textSize="11sp"
                         android:textStyle="bold"
                         android:textColor="@color/text_secondary" />
-
-                    <TextView
-                        android:id="@+id/link_chip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:background="@drawable/chip_accent"
-                        android:paddingStart="11dp"
-                        android:paddingEnd="11dp"
-                        android:paddingTop="4dp"
-                        android:paddingBottom="4dp"
-                        android:text="@string/link_ok"
-                        android:textSize="11sp"
-                        android:textStyle="bold"
-                        android:textColor="@color/accent" />
                 </LinearLayout>
 
                 <TextView
