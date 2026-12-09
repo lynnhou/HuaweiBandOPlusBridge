@@ -22,3 +22,6 @@ tools/protoc/
 
 # Prebuilt APKs are produced by CI, not committed
 /release/*.apk
+
+# legacy prebuilt apk at repo root
+/HuaweiBandOPlusBridge.apk
