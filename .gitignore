@@ -11,3 +11,11 @@ local.properties
 app/build
 /app/build
 .temp/
+
+# Local protoc cache (downloaded separately; CI resolves artifact)
+tools/protoc/
+*.log
+
+# Gradle/module build outputs anywhere
+**/build/
+**/.gradle/

@@ -1,148 +1,81 @@
-# Huawei Band OPlusBridge
+# Huawei Band OPlusBridge · 华为手环 → OPPO 健康
 
-> ⚠️ **尚未可用 / NOT READY FOR USE**
->
-> 本项目为早期开发版本，华为手环 9 BLE 协议的认证流程（HiChain/HiChainLite）尚未完全实现，
-> 数据采集与 OPPO 健康写入链路尚未经过真机验证。当前仅作为开发中代码托管，
-> **不建议安装到日常使用设备**。后续版本将逐步完善并标记可用状态。
+把华为手环（重点适配 Band 9）的健康数据通过 BLE 直接读到本机，再借助 LSPosed 模块写入
+OPPO 健康。**不需要华为运动健康在后台运行**，手环通知、系统级采集与数据入表均由本机桥接完成。
 
-华为手环 9 健康数据桥接到 OPPO 健康的 LSPosed 模块。
+## 本版做了什么（2.0.0 重构）
 
-无需运行华为运动健康 App，直接通过 BLE 协议读取华为手环数据，写入 OPPO 健康数据库。
+上一版的问题不是「再调一调」就能修好的：协议栈只有空壳、HiChain 认证没实现、Xposed 元数据
+放在了 AGP 不会打包的目录。这一版换成两套已经过真机验证的实现做底座：
 
-## 功能目标
+| 层 | 来源 | 说明 |
+|---|---|---|
+| 华为 BLE 协议与认证 | `huawei-band-bridge`（移植自 Gadgetbridge，AGPL-3.0） | 完整实现 LinkParams / Normal / HiChain-Lite / 经典 HiChain（bind+reconnect），AES-GCM/HKDF、分片重组、分钟级步数/心率/血氧/TruSleep 解析 |
+| OPPO 健康写入 Hook | `Miband-OPlusBridge-fly`（AGPL-3.0） | 反射写入 OPPO 健康表 1001（分钟明细）、1002（日汇总）、1008（心率）、1014（血氧）、睡眠表；首页缓存同步；设备空间卡片 |
+| 模块注册 | 本项目修正 | 使用 libxposed API 102 的 `META-INF/xposed/{module.prop,java_init.list,scope.list}`，由 AGP 直接打包，不再做 APK 二次解包重签 |
 
-- 步数数据同步（分钟级明细 + 日汇总）
-- 心率数据同步（连续心率）
-- 睡眠数据同步
-- 血氧饱和度同步
-- 华为运动健康 **不运行** 状态下独立工作
+## 环境要求（很重要）
 
-## 当前状态
+- **LSPosed 2.2.0+（实现 libxposed API 102）或 Vector**。旧版 LSPosed 不认识 API 102 模块，
+  表现就是「模块列表里找不到」——这是上一版最直接的原因。
+- Root（KernelSU / Magisk），ColorOS 16/17 或兼容 ROM，`com.heytap.health` 已安装。
+- **手环必须先从华为运动健康解绑**。华为手环同一时间只允许一个 App 连接。
+- Android 8.0+（`minSdk 26`），构建用 `compileSdk 35` / JDK 17。
 
-| 模块 | 状态 | 说明 |
-|------|------|------|
-| BLE 连接 | ✅ 框架完成 | GATT 连接 FE86 服务，写 FE01 / 通知 FE02 |
-| 包帧解析 | ✅ 框架完成 | 0x5A 魔数 + TLV + CRC16 |
-| 认证加密 | ⚠️ 部分完成 | HMAC-SHA256 challenge 框架，AES-GCM 加解密；HiChain/HiChainLite 握手待实现 |
-| 步数解析 | ⚠️ 框架完成 | TLV 解析逻辑待真机校准 |
-| 心率解析 | ⚠️ 框架完成 | 连续心率数据格式待真机校准 |
-| 睡眠解析 | ⚠️ 框架完成 | TruSleep 解析待真机校准 |
-| OPPO 步数写入 | ✅ 框架完成 | 反射写入表 1001/1002，待真机验证 |
-| OPPO 心率写入 | ✅ 框架完成 | 反射写入表 1008，待真机验证 |
-| OPPO 睡眠写入 | ❌ 未实现 | 待开发 |
-| OPPO 血氧写入 | ✅ 框架完成 | 反射写入表 1014，待真机验证 |
+## 安装
 
-## 与小米→OPPO 插件的区别
+1. 从 GitHub Actions 的最新构建下载 `huawei-band-oplus-bridge-debug` 工件中的 APK。
+2. 安装 APK（debug 签名；装过其它签名的旧版需先卸载）。
+3. 在 LSPosed 中启用「华为手环桥接 OPPO 健康」，作用域勾选 `com.heytap.health`
+   和 `com.heytap.mydevices`，然后强停这两个应用。
+4. 打开本 App，授予「附近的设备」权限，点「开始连接手环」。首次绑定时按手环屏幕提示确认。
+5. 点「电池优化白名单」，把本 App 设为不受电池优化限制。
+6. 等待 OPPO 健康进程启动并自动采纳账户；之后每次同步会写入本地队列，由 Hook 落入健康数据库。
 
-| 维度 | Mi Band OPlusBridge | 本项目 |
-|------|---------------------|--------|
-| 手环品牌 | 小米/红米 | 华为 |
-| BLE 服务 UUID | FEE0/FEE1/FEE2 | FE86/FE01/FE02 |
-| 传输方式 | SPP / BLE V1 / BLE V2 | 纯 BLE |
-| 包帧格式 | Protobuf + 加密 | 0x5A + TLV + CRC16 |
-| 认证方式 | WearAuthV2 / SPP 密钥 | HMAC-SHA256 + AES-GCM |
-| 数据来源 | 小米运动健康 DB 读取密钥 | 直接 BLE 连接手环读取 |
+## 数据流
 
-## 构建
+```
+华为手环 9 ──BLE 私有协议(HiChain 认证)──> bandcore
+      ↓ 分钟级 步数/心率/血氧/静息心率/TruSleep
+HealthBridge ──> 本地测量队列(SQLite) ──HealthQueueProvider──>
+LSPosed Hook(com.heytap.health) ──反射──> OPPO 健康数据库 + 首页缓存
+```
+
+## 构建与自测
 
 ```bash
-./gradlew :app:assembleDebug
+./gradlew :app:assembleDebug      # APK: app/build/outputs/apk/debug/app-debug.apk
+bash ./selftest.sh                # 协议层离线自测，298 项，不需要手环 / Android SDK
 ```
 
-产出 APK：`app/build/outputs/apk/debug/app-debug.apk`
+GitHub Actions（`push`/`PR`/手动触发）会先跑离线自测，再编译 APK、校验 APK 内的 Xposed 元数据并上传工件。
 
-GitHub Actions CI 已配置，push 到 main/master 自动构建。
+## 验证边界（不夸大）
 
-## 使用教程（待可用后）
+已经验证：
+- 协议核心 298 项离线自测全部通过（TLV、帧、CRC、分片、时间换算、RRI、睡眠拼接）。
+- 编译期检查：模块注册文件、Provider 声明、反射写入链均参与构建。
+- 两个上游实现的协议/写入代码均来自有真机验证记录的项目（Band 10 完整验证，Band 7 用户反馈）。
 
-### 前置条件
+**未验证（必须在你的真机上确认，我无法在没有设备的情况下替你完成）**：
+- Band 9 具体固件下 HiChain 分支的协商结果；
+- 你的 ColorOS / OPPO 健康版本下反射锚点是否命中；
+- 端到端写入后 OPPO 健康界面是否显示。
 
-1. OPPO/一加手机，ColorOS 12+ 
-2. 已 root，已安装 LSPosed 框架
-3. 华为手环 9，已与手机蓝牙配对过
+App 里「服务未运行 / 等待账户确认 / 同步 N 条」的状态文本，以及 LSPosed 日志中的
+`OHEALTH_HOOKS_READY`、`OHEALTH_IMPORT_HOOK_INSTALLED` 等标记，可用来定位卡在哪一环。
 
-### 安装步骤
+## 已知限制
 
-1. **安装 APK**
-   - 安装 `app-debug.apk` 到手机
-   - 或从 GitHub Actions 下载构建产物
+- 手环需与华为运动健康解绑；一次只能被一个 App 连接。
+- 手环记录粒度约 1 分钟，不是逐拍实时；逐拍流需按需开启。
+- 手环本地保留：分钟数据约 10 天、科学睡眠约 60 晚、压力/情绪约 30 天。
+- 固件升级可能改变私有协议，导致桥接失效。
+- 本项目为非官方逆向实现，健康数据仅供参考，不作医疗诊断依据。
 
-2. **启用 LSPosed 模块**
-   - 打开 LSPosed Manager
-   - 在「模块」页面找到「华为手环桥接 OPPO 健康」
-   - 启用模块
+## 许可与致谢
 
-3. **配置作用域**
-   - 在模块详情页，勾选以下应用：
-     - `com.heytap.health`（OPPO 健康）
-     - `com.heytap.mydevices`（OPPO 设备中心）
-   - 重启手机或强制停止上述应用
-
-4. **授予权限**
-   - 打开「华为手环桥接」App
-   - 点击「开始连接手环」
-   - 系统会请求蓝牙权限，全部允许
-
-5. **连接手环**
-   - App 自动搜索华为手环 9
-   - 找到后自动连接并开始数据同步
-   - 通知栏显示连接状态
-
-6. **电池白名单**
-   - 点击「电池优化白名单」按钮
-   - 将本 App 加入不受电池优化限制
-
-### 数据流
-
-```
-华为手环 9 (BLE)
-    ↓ Service FE86 / Write FE01 / Notify FE02
-    ↓ 0x5A + TLV + CRC16 包帧
-    ↓ AES-GCM 解密
-桥接 App (前台服务)
-    ↓ 本地 SQLite 存储
-    ↓ ContentProvider 通知
-LSPosed Hook (com.heytap.health)
-    ↓ 反射 SportHealthDataAPI
-    ↓ 写入表 1001/1002 (步数)
-    ↓ 写入表 1008 (心率)
-    ↓ 写入表 1014 (血氧)
-OPPO 健康 App
-```
-
-## 技术架构
-
-### BLE 协议层
-
-- 服务 UUID: `0000FE86-0000-1000-8000-00805F9B34FB`
-- 写特征: `0000FE01-0000-1000-8000-00805F9B34FB`
-- 通知特征: `0000FE02-0000-1000-8000-00805F9B34FB`
-- 包帧: `[0x5A] [2B长度] [分片标志] [ServiceID] [CommandID] [TLV载荷] [CRC16]`
-- 加密: AES-GCM / AES-CBC，密钥由 HMAC-SHA256 派生
-
-### OPPO 健康写入层
-
-通过 LSPosed Hook `com.heytap.health.SportHealthApplication.onCreate()` 获取 Context，
-反射调用 `SportHealthDataAPI` 写入数据：
-
-| 数据类型 | 表号 | 模型类 |
-|----------|------|--------|
-| 步数日汇总 | 1002 | SportDataStat |
-| 步数分钟明细 | 1001 | SportDataDetail |
-| 心率 | 1008 | HeartRate |
-| 血氧 | 1014 | BloodOxygenSaturation |
-| 压力 | 1017 | Stress |
-
-### 参考来源
-
-- [Miband-OPlusBridge-fly](https://github.com/zhushao233/Miband-OPlusBridge-fly) — OPPO 健康 Hook 层
-- [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) — 华为 BLE 协议（AGPL-3.0）
-- [libxposed API 102](https://github.com/libxposed/api) — Xposed 模块框架
-
-## 许可证
-
-本项目代码参考自 Gadgetbridge（AGPL-3.0-or-later）和 Miband-OPlusBridge-fly（AGPL-3.0-or-later），
-遵循 AGPL-3.0-or-later 许可证。
-
-> AI生成
+AGPL-3.0-or-later。协议层移植自
+[Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) / `huawei-band-bridge`，
+OPPO 写入层移植自 [Miband-OPlusBridge-fly](https://github.com/zhushao233/Miband-OPlusBridge-fly)；
+来源与版权声明见 `NOTICE.md`。与华为、OPPO 无关，非官方项目。

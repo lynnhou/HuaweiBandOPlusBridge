@@ -6,27 +6,37 @@
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <queries>
+        <package android:name="com.heytap.health" />
+        <package android:name="com.heytap.mydevices" />
+        <package android:name="com.coloros.alarmclock" />
+        <package android:name="com.android.systemui" />
+    </queries>
 
     <application
-        android:name=".HuaweiBridgeApp"
-        android:allowBackup="true"
-        android:icon="@drawable/ic_launcher"
+        android:name=".BridgeApplication"
+        android:allowBackup="false"
+        android:description="@string/app_description"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@style/Theme.MaterialComponents.DayNight"
-        android:supportsRtl="true"
+        android:theme="@style/AppTheme"
         android:forceQueryable="true"
-        tools:targetApi="36">
+        android:supportsRtl="true"
+        tools:targetApi="35">
 
         <activity
             android:name=".MainActivity"
-            android:exported="true"
-            android:theme="@style/Theme.MaterialComponents.DayNight">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -34,46 +44,45 @@
         </activity>
 
         <service
-            android:name=".service.HuaweiBandService"
+            android:name=".BandSyncService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice"
             android:stopWithTask="false" />
 
-        <receiver
-            android:name=".service.BootReceiver"
-            android:exported="true">
+        <!-- OPPO Health hook bridge: the module reads/writes these local providers. -->
+        <provider
+            android:name=".oppo.integration.HealthQueueProvider"
+            android:authorities="io.github.huaweiband2oplus.bridge.oppo.health"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+        <provider
+            android:name=".oppo.integration.DeviceCardProvider"
+            android:authorities="io.github.huaweiband2oplus.bridge.oppo.devices"
+            android:exported="true"
+            android:grantUriPermissions="false">
             <intent-filter>
-                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="oplus.devicecards.action.DEVICE_INFO" />
             </intent-filter>
-        </receiver>
-
-        <!-- ContentProvider: Health queue bridge -->
+        </provider>
         <provider
-            android:name=".integration.HealthQueueProvider"
-            android:authorities="io.github.huaweiband2oplus.bridge.health"
+            android:name=".oppo.integration.ModuleStatusProvider"
+            android:authorities="io.github.huaweiband2oplus.bridge.oppo.module-status"
             android:exported="true"
             android:grantUriPermissions="false" />
-
-        <!-- ContentProvider: Device card bridge -->
         <provider
-            android:name=".integration.DeviceCardProvider"
-            android:authorities="io.github.huaweiband2oplus.bridge.devicecard"
+            android:name=".oppo.integration.CredentialProvider"
+            android:authorities="io.github.huaweiband2oplus.bridge.oppo.credentials"
             android:exported="true"
             android:grantUriPermissions="false" />
-
-        <!-- Xposed module metadata -->
-        <meta-data
-            android:name="xposedmodule"
-            android:value="true" />
-        <meta-data
-            android:name="xposeddescription"
-            android:value="华为手环9 健康数据桥接到 OPPO 健康 — 步数/心率/睡眠同步" />
-        <meta-data
-            android:name="xposedminversion"
-            android:value="102" />
-        <meta-data
-            android:name="xposedscope"
-            android:value="com.heytap.health;com.heytap.mydevices" />
-
+        <provider
+            android:name=".oppo.integration.HostNotifyProvider"
+            android:authorities="io.github.huaweiband2oplus.bridge.oppo.notify"
+            android:exported="true"
+            android:grantUriPermissions="false" />
+        <provider
+            android:name=".oppo.integration.WeatherSnapshotProvider"
+            android:authorities="io.github.huaweiband2oplus.bridge.oppo.weather"
+            android:exported="true"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>
