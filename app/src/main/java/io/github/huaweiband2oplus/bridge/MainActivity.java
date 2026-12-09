@@ -1,6 +1,7 @@
 package io.github.huaweiband2oplus.bridge;
 
 import android.Manifest;
+import android.bluetooth.BluetoothAdapter;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -15,17 +16,28 @@ import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 
-/** Permission gate, service control and status display. */
+import java.util.List;
+
+import io.github.huaweiband2oplus.bridge.oppo.data.ModuleReceiptStore;
+
+/** Permission gate, service control, status display and environment diagnostics. */
 public class MainActivity extends AppCompatActivity {
     private static final int PERMISSION_REQUEST = 1001;
+    private static final String HUAWEI_HEALTH = "com.huawei.health";
+    private static final String OPPO_HEALTH = "com.heytap.health";
+
     private TextView statusText;
+    private TextView diagText;
+    private Button startButton;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         statusText = findViewById(R.id.status_text);
+        diagText = findViewById(R.id.diag_text);
+        startButton = findViewById(R.id.btn_start);
 
-        findViewById(R.id.btn_start).setOnClickListener(v -> {
+        startButton.setOnClickListener(v -> {
             if (BandSyncService.isRunning()) {
                 stopService(new Intent(this, BandSyncService.class));
                 BridgePrefs.setStatus(this, "已停止");
@@ -37,7 +49,8 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btn_battery).setOnClickListener(v -> {
             Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
             intent.setData(Uri.parse("package:" + getPackageName()));
-            startActivity(intent);
+            try { startActivity(intent); }
+            catch (Throwable ignored) { Toast.makeText(this, "请手动将该应用加入电池优化白名单", Toast.LENGTH_LONG).show(); }
         });
         refresh();
     }
@@ -57,6 +70,13 @@ public class MainActivity extends AppCompatActivity {
                     return false;
                 }
             }
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this,
+                    new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, PERMISSION_REQUEST);
+            return false;
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
@@ -78,7 +98,7 @@ public class MainActivity extends AppCompatActivity {
                 if (result != PackageManager.PERMISSION_GRANTED) { allGranted = false; break; }
             }
             if (allGranted) startBandService();
-            else Toast.makeText(this, "需要蓝牙权限才能连接手环", Toast.LENGTH_LONG).show();
+            else Toast.makeText(this, "需要蓝牙与定位权限才能连接手环", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -92,9 +112,65 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void refresh() {
+        boolean running = BandSyncService.isRunning();
         if (statusText != null) {
             statusText.setText(BridgePrefs.status(this) + "\n"
-                    + (BandSyncService.isRunning() ? "服务运行中" : "服务未运行"));
+                    + (running ? "● 服务运行中" : "○ 服务未运行")
+                    + " · 设备 " + shortId(BridgePrefs.deviceId(this)));
         }
+        if (startButton != null) {
+            startButton.setText(running ? R.string.btn_start_stop : R.string.btn_start);
+        }
+        if (diagText != null) diagText.setText(buildDiagnostics());
+    }
+
+    private String buildDiagnostics() {
+        StringBuilder sb = new StringBuilder();
+        try {
+            String boot = ModuleReceiptStore.currentBootId(this);
+            long now = System.currentTimeMillis();
+            boolean oppoSeen = false, oppoOk = false;
+            for (ModuleReceiptStore.Receipt r : ModuleReceiptStore.read(this)) {
+                if (!OPPO_HEALTH.equals(r.packageName())) continue;
+                oppoSeen = true;
+                String state = ModuleReceiptStore.effectiveState(r, boot, null, now);
+                if (ModuleReceiptStore.INITIALIZED.equals(state)
+                        || ModuleReceiptStore.LOADED.equals(state)) oppoOk = true;
+            }
+            if (oppoOk) sb.append("● LSPosed 模块：已激活（OPPO 健康已加载）\n");
+            else if (oppoSeen) sb.append("▲ LSPosed 模块：已加载但未就绪，请重启 OPPO 健康\n");
+            else sb.append("○ LSPosed 模块：未检测到，请在 LSPosed 启用并勾选作用域后重启\n");
+        } catch (Throwable ignored) {
+            sb.append("○ LSPosed 模块：状态未知\n");
+        }
+
+        sb.append(installed(OPPO_HEALTH) ? "● OPPO 健康：已安装\n" : "○ OPPO 健康：未安装\n");
+        boolean huawei = installed(HUAWEI_HEALTH);
+        sb.append(huawei ? "▲ 华为运动健康：已安装" : "● 华为运动健康：未安装");
+        if (huawei) sb.append("（会占用手环蓝牙，需二选一）");
+        sb.append("\n");
+
+        try {
+            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            if (adapter == null) sb.append("○ 蓝牙：不可用\n");
+            else sb.append(adapter.isEnabled() ? "● 蓝牙：已开启\n" : "○ 蓝牙：未开启\n");
+        } catch (Throwable ignored) {
+            sb.append("○ 蓝牙：状态未知（需蓝牙权限）\n");
+        }
+        return sb.toString();
+    }
+
+    private boolean installed(String pkg) {
+        try {
+            getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    private static String shortId(String id) {
+        if (id == null || id.length() < 12) return id == null ? "?" : id;
+        return id.substring(0, 11) + "…";
     }
 }

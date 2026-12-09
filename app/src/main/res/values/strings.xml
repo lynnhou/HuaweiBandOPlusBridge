@@ -1,6 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">华为手环桥接</string>
+    <string name="app_name">手环桥接健康</string>
     <string name="app_name_full">华为手环桥接 OPPO 健康</string>
-    <string name="app_description">华为手环9 健康数据桥接到 OPPO 健康 — 步数/心率/睡眠同步，无需华为运动健康运行</string>
+    <string name="app_description">华为手环健康数据桥接到 OPPO 健康 — 步数/心率/睡眠同步</string>
+
+    <string name="header_title">手环桥接健康</string>
+    <string name="header_subtitle">HarmonyOS 手环 → OPPO 健康 · 数据同步桥</string>
+
+    <string name="section_status">当前状态</string>
+    <string name="status_initial">尚未启动</string>
+
+    <string name="section_connect">连接控制</string>
+    <string name="btn_start">开始连接手环</string>
+    <string name="btn_start_stop">停止连接</string>
+    <string name="btn_battery">忽略电池优化（后台保活）</string>
+
+    <string name="section_diag">环境诊断</string>
+    <string name="diag_initial">检测中…</string>
+
+    <string name="section_guide">使用说明</string>
+    <string name="guide_text">【独占直连模式】手环同一时间只能连一个 App，需先让它脱离华为运动健康：\n\n1. 在 LSPosed 启用本模块，作用域勾选 com.heytap.health 与 com.heytap.mydevices，重启手机。\n\n2. 打开华为运动健康 → 设备 → 手环 → 断开连接或删除设备（不要只退出登录）。\n\n3. 系统设置 → 应用 → 华为运动健康 → 权限 → 关闭「附近的设备/蓝牙」权限，防止它后台抢连。\n\n4. 回到本 App 点「开始连接手环」，首次配对请在手环屏幕上确认数字。\n\n5. 步数/心率/血氧/睡眠将自动同步到 OPPO 健康。若长时间搜不到，请看上方「环境诊断」提示。</string>
 </resources>

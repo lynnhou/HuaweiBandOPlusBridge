@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="Theme.AppCompat.Light.DarkActionBar">
-        <item name="colorPrimary">#1976D2</item>
-        <item name="colorPrimaryDark">#1565C0</item>
-        <item name="colorAccent">#1976D2</item>
+    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">#0A59F7</item>
+        <item name="colorPrimaryDark">#14213D</item>
+        <item name="colorAccent">#25B865</item>
+        <item name="android:windowBackground">#FFF5F7FB</item>
+        <item name="android:navigationBarColor">#FF14213D</item>
     </style>
 </resources>

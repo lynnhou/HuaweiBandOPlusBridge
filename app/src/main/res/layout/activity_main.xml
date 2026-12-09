@@ -1,55 +1,167 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="24dp"
-    android:gravity="center_horizontal">
+    android:fillViewport="true"
+    android:background="#FFF5F7FB">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="华为手环桥接 OPPO 健康"
-        android:textSize="22sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="8dp" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="华为手环9 → OPPO 健康 数据同步"
-        android:textSize="14sp"
-        android:layout_marginBottom="32dp" />
-
-    <TextView
-        android:id="@+id/status_text"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="就绪"
-        android:textSize="16sp"
-        android:layout_marginBottom="24dp"
-        android:padding="16dp"
-        android:background="#F0F0F0" />
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="20dp"
+        android:paddingBottom="28dp">
 
-    <Button
-        android:id="@+id/btn_start"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="开始连接手环"
-        android:layout_marginBottom="12dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:layout_marginBottom="18dp">
 
-    <Button
-        android:id="@+id/btn_battery"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="电池优化白名单"
-        android:layout_marginBottom="24dp" />
+            <ImageView
+                android:layout_width="52dp"
+                android:layout_height="52dp"
+                android:src="@drawable/ic_launcher"
+                android:contentDescription="@string/app_name"
+                android:background="@drawable/card_bg"
+                android:padding="6dp" />
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="使用说明：\n1. 安装后在 LSPosed 中启用本模块\n2. 作用域勾选 com.heytap.health 和 com.heytap.mydevices\n3. 点击「开始连接手环」搜索并连接华为手环9\n4. 步数/心率/睡眠数据将自动同步到 OPPO 健康"
-        android:textSize="12sp"
-        android:layout_marginTop="16dp" />
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:layout_marginStart="12dp">
 
-</LinearLayout>
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/header_title"
+                    android:textSize="19sp"
+                    android:textStyle="bold"
+                    android:textColor="#FF14213D" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/header_subtitle"
+                    android:textSize="13sp"
+                    android:textColor="#FF5A6B85"
+                    android:layout_marginTop="2dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/status_bg"
+            android:layout_marginBottom="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/section_status"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="#FF7A8AA6" />
+
+            <TextView
+                android:id="@+id/status_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/status_initial"
+                android:textSize="15sp"
+                android:textColor="#FF14213D"
+                android:lineSpacingExtra="4dp"
+                android:layout_marginTop="8dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/card_bg"
+            android:layout_marginBottom="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/section_connect"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="#FF7A8AA6" />
+
+            <Button
+                android:id="@+id/btn_start"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:text="@string/btn_start"
+                android:textSize="15sp"
+                android:layout_marginTop="12dp" />
+
+            <Button
+                android:id="@+id/btn_battery"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:text="@string/btn_battery"
+                android:textSize="14sp"
+                android:layout_marginTop="8dp"
+                android:backgroundTint="#FF5A6B85" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/card_bg"
+            android:layout_marginBottom="14dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/section_diag"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="#FF7A8AA6" />
+
+            <TextView
+                android:id="@+id/diag_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/diag_initial"
+                android:textSize="13sp"
+                android:textColor="#FF33415C"
+                android:lineSpacingExtra="5dp"
+                android:layout_marginTop="8dp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:background="@drawable/card_bg">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/section_guide"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:textColor="#FF7A8AA6" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/guide_text"
+                android:textSize="13sp"
+                android:textColor="#FF33415C"
+                android:lineSpacingExtra="6dp"
+                android:layout_marginTop="8dp" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>
