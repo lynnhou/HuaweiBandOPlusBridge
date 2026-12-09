@@ -14,7 +14,7 @@ OPPO 健康。**不需要华为运动健康在后台运行**，手环通知、�
 | 提示需要蓝牙 / 定位权限，但都给过了 | `checkPermissions()` 把 4 组权限一起当硬门槛；`BLUETOOTH_SCAN` 未声明 `neverForLocation`，Android 12+ 因此连带要求定位；失败文案写死「需要蓝牙与定位权限」，ColorOS 返回空 `grantResults` 时还静默失败 | `BLUETOOTH_SCAN` 加 `usesPermissionFlags="neverForLocation"`，定位权限降到 `maxSdkVersion=30`；连接只以 `BLUETOOTH_CONNECT` + `BLUETOOTH_SCAN` 为硬门槛，`POST_NOTIFICATIONS` 不再阻塞；以**实时授权状态**为准，缺失时显示精确权限名并提供「仍要连接」/「去设置」；环境诊断新增「运行权限」行 |
 | 「当前状态」后面同时显示「已停止」和「正常」 | 标题右侧并排了 `status_chip` 与 `link_chip` 两个胶囊 | 移除 `link_chip`，只保留**一个**综合状态：已停止 / 需关注 / 运行中；链路阶段与错误保留在「环境诊断 → 数据链路」 |
 | OPPO 侧桥接 ID 是 `miband11_18…`（小米手环字样） | 沿用上游小米手环桥接模块的 ID 前缀 | 全新安装改用中性 `o2o_hw_` 前缀，Hook 同时兼容新旧两种；**已绑定设备的 ID 原样保留**（改动会让 OPPO 健康当成新设备、丢历史数据）；App 界面只显示 `O2O-HW-XXXXXX` 别名，原始内部 ID 不再露出 |
-| 更新软件后配对掉了 | 覆盖安装会杀掉进程，前台服务不会自动回来，用户必须重新点连接甚至重新确认配对 | 新增 `BootReceiver` 监听 `MY_PACKAGE_REPLACED` / `BOOT_COMPLETED` 自动拉起服务；持久化「已启用」意图，`MainActivity.onResume()` 兜底恢复；配对密钥（`bandbridge_pair` / `bandbridge_auth` / `bandbridge_link`）与绑定 ID 都在 SharedPreferences，覆盖安装不会丢，**无需重新配对** |
+| 更新软件后配对掉了 | **真正根因**：GitHub Actions 每次在新 runner 上生成随机 `~/.android/debug.keystore`，实测 v3.3.0 与 v3.4.0 的签名证书指纹不同 → 系统拒绝覆盖安装，只能先卸载 → 配对密钥、绑定 ID 全部清空；次要原因是更新杀进程后前台服务不会自动回来 | ① 仓库内置固定 `app/o2o-debug.keystore` 并在 `build.gradle` 配置 `signingConfigs.debug`，**此后每次构建签名一致，可直接覆盖安装**；② 新增 `BootReceiver` 监听 `MY_PACKAGE_REPLACED` / `BOOT_COMPLETED` 自动拉起服务，持久化「已启用」意图，`MainActivity.onResume()` 兜底恢复；③ 即使应用数据被清空，`seedBondedAddress()` 也会从系统蓝牙配对记录找回手环地址自动重连 |
 | 设备图片仍不是华为手环 9 | 旧实现用私有文件 `content://`，依赖异步拷贝 + 跨进程 `openFile()` 校验；竞态或宿主缓存失效时会回退到 OPPO 自带默认图 | 内置 PNG 同时放进 `res/drawable-nodpi`，改用 `android.resource://` URI：Glide 直接加载、安装即生效、覆盖更新稳定；补齐 `icon2DUrl` / `mIcon2DUrl` 字段；服务启动时递增卡片 revision 强制宿主重新拉卡 |
 | 图标里蓝色 O 与蓝色背景重叠 | 左节点填充色与背景同为 `#0A59F7` | 两个 O 改为**白色外环 + 品牌色内芯**（HarmonyOS 蓝 / OPPO 绿），白环把节点从蓝底上框出来 |
 
@@ -105,9 +105,13 @@ OPPO 健康。**不需要华为运动健康在后台运行**，手环通知、�
 ## 安装
 
 1. 从 GitHub Actions 的最新构建下载 `huawei-band-oplus-bridge-debug` 工件中的 APK。
-2. 安装 APK（debug 签名；装过其它签名的旧版才需要先卸载）。**更新请直接覆盖安装，不要卸载**——
-   配对密钥与 OPPO 绑定 ID 都存在应用数据里，卸载会清空并需要重新配对；覆盖安装后
-   `BootReceiver` 会自动恢复桥接。
+2. 安装 APK（debug 签名）。**3.4.0 是一次性的签名迁移**：3.3.0 及之前每个 CI 构建的
+   debug 签名都不同，所以装 3.4.0 时若系统提示「签名冲突 / 应用未安装」，请先卸载旧版再装
+   （**仅此一次**）。卸载会清空配对凭据，但 App 会自动从系统蓝牙配对记录找回手环地址，
+   首次可能需要在手环上确认一次配对。
+   **从 3.4.0 起签名固定**（仓库内置 `app/o2o-debug.keystore`），之后所有版本直接覆盖安装即可，
+   配对密钥、OPPO 绑定 ID 与历史数据都会保留，`BootReceiver` 会自动恢复桥接，无需重新点连接。
+   该 keystore 仅用于 debug 构建，切勿用于应用商店正式发布。
 3. 在 LSPosed 中启用「O2O」，作用域勾选 `com.heytap.health`、`com.heytap.mydevices`
    和 `com.coloros.alarmclock`，然后重启手机并打开一次 OPPO 健康。
 4. 打开 O2O，授予「附近的设备」权限，点「开始连接手环」。首次绑定时按手环屏幕提示确认。

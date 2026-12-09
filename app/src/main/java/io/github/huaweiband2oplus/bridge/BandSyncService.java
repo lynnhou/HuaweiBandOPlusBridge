@@ -1,20 +1,28 @@
 package io.github.huaweiband2oplus.bridge;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.net.Uri;
 import android.os.Build;
 import android.os.IBinder;
 import android.util.Log;
 
+import java.util.Set;
+
 import io.github.bandbridge.core.BandSession;
 import io.github.bandbridge.core.data.DeviceInit;
+import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
 import io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs;
 
 /** Foreground owner of the BLE session, the weather hand-off and phone-to-band notifications. */
@@ -102,6 +110,35 @@ public final class BandSyncService extends Service {
         } catch (Throwable ignored) { }
     }
 
+    /**
+     * If app data was wiped (the one-time uninstall needed to adopt the fixed signing key),
+     * {@code bandbridge_link/addr} is gone. Recover it from the system Bluetooth bond list so
+     * the band still reconnects without a full scan; HiChain may ask for one confirmation on
+     * the band itself, but the OPPO binding id and all health history stay intact.
+     */
+    private void seedBondedAddress() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return;
+        try {
+            if (checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)
+                    != PackageManager.PERMISSION_GRANTED) return;
+            SharedPreferences link = getSharedPreferences("bandbridge_link", MODE_PRIVATE);
+            if (!link.getString("addr", "").isEmpty()) return;
+            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            if (adapter == null) return;
+            Set<BluetoothDevice> bonded = adapter.getBondedDevices();
+            if (bonded == null) return;
+            for (BluetoothDevice d : bonded) {
+                String name;
+                try { name = d.getName(); } catch (Throwable ignored) { continue; }
+                if (name != null && BandCatalog.looksLikeBand(name)) {
+                    link.edit().putString("addr", d.getAddress()).apply();
+                    Log.i(TAG, "recovered bonded band address from system bond list");
+                    break;
+                }
+            }
+        } catch (Throwable ignored) { }
+    }
+
     private final Runnable weatherTick = () -> {
         if (!running) return;
         HuaweiWeatherSource.requestRefresh(BandSyncService.this);
@@ -138,6 +175,7 @@ public final class BandSyncService extends Service {
         }
         if (session != null) return START_STICKY;
         running = true;
+        seedBondedAddress();
         try {
             session = new BandSession(getApplicationContext(), new BandSession.Hooks() {
                 @Override public void onState(String state) {

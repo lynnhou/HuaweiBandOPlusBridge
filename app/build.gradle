@@ -16,6 +16,19 @@ android {
         buildConfigField 'long', 'BETA_EXPIRES_AT_MS', '0L'
     }
 
+    // A committed, FIXED debug signing key. Without this, every GitHub Actions run generates
+    // a fresh ~/.android/debug.keystore, so each APK has a different signature. Users then
+    // cannot update in place and must uninstall first - which wipes the pairing keys and the
+    // OPPO binding id. This key is for debug builds only; never use it for a store release.
+    signingConfigs {
+        debug {
+            storeFile file('o2o-debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
@@ -27,7 +40,10 @@ android {
     }
 
     buildTypes {
-        debug { minifyEnabled false }
+        debug {
+            minifyEnabled false
+            signingConfig signingConfigs.debug
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'

@@ -1,6 +1,6 @@
 name=O2O · 华为穿戴 → OPPO 健康
-version=3.3.0
-versionCode=6
+version=3.4.0
+versionCode=7
 author=lynnhou
 description=O2O 将华为手环/手表系统级桥接到 OPPO 健康：步数、心率、血氧、睡眠、通知与天气。LSPosed 作用域勾选 com.heytap.health / com.heytap.mydevices / com.coloros.alarmclock。
 minApiVersion=102
