@@ -9,13 +9,23 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.widget.Button;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,23 +35,100 @@ import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
 import io.github.huaweiband2oplus.bridge.oppo.data.HuaweiDeviceFamilies;
 import io.github.huaweiband2oplus.bridge.oppo.data.ModuleReceiptStore;
 
-/** Permission gate, service control, status display and environment diagnostics. */
+/** Permission gate, service control, visual status dashboard and environment diagnostics. */
 public class MainActivity extends AppCompatActivity {
     private static final int PERMISSION_REQUEST = 1001;
     private static final String HUAWEI_HEALTH = "com.huawei.health";
     private static final String OPPO_HEALTH = "com.heytap.health";
 
-    private TextView statusText;
-    private TextView diagText;
-    private Button startButton;
+    private static final int STATE_OK = 0;
+    private static final int STATE_WARN = 1;
+    private static final int STATE_OFF = 2;
+
+    private View headerView;
+    private View contentRoot;
+    private TextView statusChip;
+    private TextView linkChip;
+    private TextView statusHeadline;
+    private TextView deviceName;
+    private TextView deviceBadge;
+    private TextView bridgeId;
+    private TextView metricSamples;
+    private TextView metricNights;
+    private TextView metricPending;
+    private TextView metricLast;
+    private TextView startButton;
+    private LinearLayout diagContainer;
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        statusText = findViewById(R.id.status_text);
-        diagText = findViewById(R.id.diag_text);
-        startButton = findViewById(R.id.btn_start);
+        bindViews();
+        setupImmersive();
+        setupButtons();
+        refresh();
+    }
 
+    @Override protected void onResume() {
+        super.onResume();
+        refresh();
+    }
+
+    private void bindViews() {
+        headerView = findViewById(R.id.header_view);
+        contentRoot = findViewById(R.id.content_root);
+        statusChip = findViewById(R.id.status_chip);
+        linkChip = findViewById(R.id.link_chip);
+        statusHeadline = findViewById(R.id.status_headline);
+        deviceName = findViewById(R.id.device_name);
+        deviceBadge = findViewById(R.id.device_badge);
+        bridgeId = findViewById(R.id.bridge_id);
+        metricSamples = findViewById(R.id.metric_samples);
+        metricNights = findViewById(R.id.metric_nights);
+        metricPending = findViewById(R.id.metric_pending);
+        metricLast = findViewById(R.id.metric_last);
+        startButton = findViewById(R.id.btn_start);
+        diagContainer = findViewById(R.id.diag_container);
+    }
+
+    /**
+     * Edge-to-edge with a transparent status bar. The top inset (status bar + display
+     * cutout) is added to the blue header so the centred camera never covers the
+     * title; the bottom inset is added to the scrolling content.
+     */
+    private void setupImmersive() {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (controller != null) {
+            controller.setAppearanceLightStatusBars(false);   // white icons on blue header
+            controller.setAppearanceLightNavigationBars(true); // dark icons on light content
+        }
+        final int headerPadTop = dp(20);
+        final int headerPadBottom = dp(24);
+        final int contentPadBottom = dp(32);
+        ViewCompat.setOnApplyWindowInsetsListener(headerView, (v, insets) -> {
+            Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(v.getPaddingLeft(), bars.top + headerPadTop,
+                    v.getPaddingRight(), headerPadBottom);
+            return insets;
+        });
+        ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (v, insets) -> {
+            Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(),
+                    bars.bottom + contentPadBottom);
+            return insets;
+        });
+        ViewCompat.requestApplyInsets(contentRoot);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private void setupButtons() {
         startButton.setOnClickListener(v -> {
             if (BandSyncService.isRunning()) {
                 stopService(new Intent(this, BandSyncService.class));
@@ -55,7 +142,7 @@ public class MainActivity extends AppCompatActivity {
             Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
             intent.setData(Uri.parse("package:" + getPackageName()));
             try { startActivity(intent); }
-            catch (Throwable ignored) { Toast.makeText(this, "请手动将该应用加入电池优化白名单", Toast.LENGTH_LONG).show(); }
+            catch (Throwable ignored) { Toast.makeText(this, "请手动将 O2O 加入电池优化白名单", Toast.LENGTH_LONG).show(); }
         });
         findViewById(R.id.btn_bluetooth).setOnClickListener(v -> {
             try { startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); }
@@ -63,14 +150,8 @@ public class MainActivity extends AppCompatActivity {
         });
         findViewById(R.id.btn_notify).setOnClickListener(v -> {
             try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
-            catch (Throwable ignored) { Toast.makeText(this, "请在系统设置中开启本应用的「通知使用权」", Toast.LENGTH_LONG).show(); }
+            catch (Throwable ignored) { Toast.makeText(this, "请在系统设置中开启 O2O 的「通知使用权」", Toast.LENGTH_LONG).show(); }
         });
-        refresh();
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        refresh();
     }
 
     private boolean checkPermissions() {
@@ -124,81 +205,243 @@ public class MainActivity extends AppCompatActivity {
         refresh();
     }
 
+    // ---------------------------------------------------------------------
+    // Visual dashboard
+    // ---------------------------------------------------------------------
+
     private void refresh() {
         boolean running = BandSyncService.isRunning();
-        if (statusText != null) {
-            statusText.setText(BridgePrefs.status(this) + "\n"
-                    + (running ? "● 服务运行中" : "○ 服务未运行")
-                    + " · 桥接ID " + shortId(BridgePrefs.deviceId(this)) + "（OPPO 侧识别用）");
-        }
-        if (startButton != null) {
-            startButton.setText(running ? R.string.btn_start_stop : R.string.btn_start);
-        }
-        if (diagText != null) diagText.setText(buildDiagnostics());
+
+        statusChip.setText(running ? R.string.status_running : R.string.status_stopped);
+        applyChip(statusChip, running ? STATE_OK : STATE_OFF);
+
+        String error = BridgePrefs.error(this);
+        boolean linkOk = error.isEmpty();
+        linkChip.setText(linkOk ? R.string.link_ok : R.string.diag_warn);
+        linkChip.setBackgroundResource(linkOk ? R.drawable.chip_accent : R.drawable.chip_warn);
+        linkChip.setTextColor(getResources().getColor(linkOk ? R.color.accent : R.color.warn));
+
+        String headline = BridgePrefs.headline(this);
+        statusHeadline.setText(headline.isEmpty() ? BridgePrefs.status(this) : headline);
+
+        String device = BridgePrefs.device(this);
+        deviceName.setText(device.isEmpty() ? getString(R.string.status_idle) : device);
+        deviceBadge.setText(getString(BandCatalog.watchForm(device)
+                ? R.string.device_badge_watch : R.string.device_badge_band));
+        applyChip(deviceBadge, STATE_OK);
+
+        bridgeId.setText(shortId(BridgePrefs.deviceId(this)));
+
+        metricSamples.setText(String.valueOf(BridgePrefs.samples(this)));
+        metricNights.setText(String.valueOf(BridgePrefs.nights(this)));
+        int pending = BridgePrefs.pending(this);
+        metricPending.setText(pending < 0 ? "—" : String.valueOf(pending));
+        long last = BridgePrefs.lastDataAt(this);
+        metricLast.setText(last > 0
+                ? String.valueOf((System.currentTimeMillis() - last) / 60_000L) : "—");
+
+        startButton.setText(running ? R.string.btn_start_stop : R.string.btn_start);
+        startButton.setBackgroundResource(running ? R.drawable.btn_danger : R.drawable.btn_primary);
+
+        renderDiagnostics();
     }
 
-    private String buildDiagnostics() {
-        StringBuilder sb = new StringBuilder();
+    private void applyChip(TextView chip, int state) {
+        int bg, fg;
+        switch (state) {
+            case STATE_OK -> { bg = R.drawable.chip_ok; fg = R.color.ok; }
+            case STATE_WARN -> { bg = R.drawable.chip_warn; fg = R.color.warn; }
+            default -> { bg = R.drawable.chip_off; fg = R.color.text_secondary; }
+        }
+        chip.setBackgroundResource(bg);
+        chip.setTextColor(getResources().getColor(fg));
+    }
+
+    /** One settings-style diagnostic row. */
+    private static final class DiagRow {
+        final int state;
+        final int icon;
+        final String title;
+        final String desc;
+        final String chip;
+        DiagRow(int state, int icon, String title, String desc, String chip) {
+            this.state = state; this.icon = icon;
+            this.title = title; this.desc = desc; this.chip = chip;
+        }
+    }
+
+    private void renderDiagnostics() {
+        diagContainer.removeAllViews();
+        List<DiagRow> rows = buildDiagnosticRows();
+        LayoutInflater inflater = LayoutInflater.from(this);
+        for (int i = 0; i < rows.size(); i++) {
+            DiagRow row = rows.get(i);
+            View item = inflater.inflate(R.layout.diag_row, diagContainer, false);
+            FrameLayout iconBg = item.findViewById(R.id.diag_icon_bg);
+            ImageView icon = item.findViewById(R.id.diag_icon);
+            TextView title = item.findViewById(R.id.diag_title);
+            TextView desc = item.findViewById(R.id.diag_desc);
+            TextView chip = item.findViewById(R.id.diag_chip);
+
+            int bg, chipBg, chipFg;
+            switch (row.state) {
+                case STATE_OK -> {
+                    bg = R.drawable.icon_bg_ok; chipBg = R.drawable.chip_ok; chipFg = R.color.ok;
+                }
+                case STATE_WARN -> {
+                    bg = R.drawable.icon_bg_warn; chipBg = R.drawable.chip_warn; chipFg = R.color.warn;
+                }
+                default -> {
+                    bg = R.drawable.icon_bg_off; chipBg = R.drawable.chip_off;
+                    chipFg = R.color.text_secondary;
+                }
+            }
+            iconBg.setBackgroundResource(bg);
+            icon.setImageResource(row.icon);
+            title.setText(row.title);
+            desc.setText(row.desc);
+            chip.setText(row.chip);
+            chip.setBackgroundResource(chipBg);
+            chip.setTextColor(getResources().getColor(chipFg));
+            diagContainer.addView(item);
+
+            if (i < rows.size() - 1) {
+                View divider = new View(this);
+                divider.setBackgroundColor(getResources().getColor(R.color.divider));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+                diagContainer.addView(divider, lp);
+            }
+        }
+    }
+
+    private List<DiagRow> buildDiagnosticRows() {
+        List<DiagRow> rows = new ArrayList<>();
+
+        // LSPosed module receipt
+        int moduleState = STATE_OFF;
+        String moduleDesc = getString(R.string.diag_lsposed_unknown);
         try {
             String boot = ModuleReceiptStore.currentBootId(this);
             long now = System.currentTimeMillis();
-            boolean oppoSeen = false, oppoOk = false;
+            boolean seen = false, ok = false;
             for (ModuleReceiptStore.Receipt r : ModuleReceiptStore.read(this)) {
                 if (!OPPO_HEALTH.equals(r.packageName())) continue;
-                oppoSeen = true;
+                seen = true;
                 String state = ModuleReceiptStore.effectiveState(r, boot, null, now);
                 if (ModuleReceiptStore.INITIALIZED.equals(state)
-                        || ModuleReceiptStore.LOADED.equals(state)) oppoOk = true;
+                        || ModuleReceiptStore.LOADED.equals(state)) ok = true;
             }
-            if (oppoOk) sb.append("● LSPosed 模块：已激活（OPPO 健康已加载）\n");
-            else if (oppoSeen) sb.append("▲ LSPosed 模块：已加载但未就绪，请重启 OPPO 健康\n");
-            else sb.append("○ LSPosed 模块：未检测到，请在 LSPosed 启用并勾选作用域后重启\n");
-        } catch (Throwable ignored) {
-            sb.append("○ LSPosed 模块：状态未知\n");
-        }
+            if (ok) {
+                moduleState = STATE_OK;
+                moduleDesc = getString(R.string.diag_lsposed_ok);
+            } else if (seen) {
+                moduleState = STATE_WARN;
+                moduleDesc = getString(R.string.diag_lsposed_pending);
+            } else {
+                moduleDesc = getString(R.string.diag_lsposed_off);
+            }
+        } catch (Throwable ignored) { /* unknown */ }
+        rows.add(new DiagRow(moduleState, R.drawable.ic_shield,
+                getString(R.string.diag_lsposed), moduleDesc, chipText(moduleState)));
 
-        sb.append(installed(OPPO_HEALTH) ? "● OPPO 健康：已安装\n" : "○ OPPO 健康：未安装\n");
+        // OPPO Health
+        boolean oppo = installed(OPPO_HEALTH);
+        rows.add(new DiagRow(oppo ? STATE_OK : STATE_OFF, R.drawable.ic_health,
+                getString(R.string.diag_oppo_health),
+                getString(oppo ? R.string.diag_installed : R.string.diag_not_installed),
+                chipText(oppo ? STATE_OK : STATE_OFF)));
+
+        // Huawei Health (an installed one competes for BLE)
         boolean huawei = installed(HUAWEI_HEALTH);
-        sb.append(huawei ? "▲ 华为运动健康：已安装" : "● 华为运动健康：未安装");
-        if (huawei) sb.append("（会占用手环蓝牙，需二选一）");
-        sb.append("\n");
+        rows.add(new DiagRow(huawei ? STATE_WARN : STATE_OK, R.drawable.ic_link,
+                getString(R.string.diag_huawei_health),
+                getString(huawei ? R.string.diag_huawei_hint : R.string.diag_not_installed),
+                chipText(huawei ? STATE_WARN : STATE_OK)));
 
+        // Bluetooth + bonded Huawei wearables
+        int btState = STATE_OFF;
+        String btDesc = getString(R.string.diag_bluetooth_na);
+        List<String> wearables = new ArrayList<>();
         try {
             BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
             if (adapter == null) {
-                sb.append("○ 蓝牙：不可用\n");
+                btDesc = getString(R.string.diag_bluetooth_na);
+            } else if (!adapter.isEnabled()) {
+                btDesc = getString(R.string.diag_bluetooth_off);
             } else {
-                sb.append(adapter.isEnabled() ? "● 蓝牙：已开启\n" : "○ 蓝牙：未开启\n");
+                btState = STATE_OK;
+                btDesc = getString(R.string.diag_bluetooth_on);
                 if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT)
                         == PackageManager.PERMISSION_GRANTED) {
                     Set<BluetoothDevice> bonded = adapter.getBondedDevices();
-                    List<String> wearables = new ArrayList<>();
                     if (bonded != null) {
-                        for (BluetoothDevice device : bonded) {
+                        for (BluetoothDevice d : bonded) {
                             String name;
-                            try { name = device.getName(); } catch (Throwable ignored) { continue; }
+                            try { name = d.getName(); } catch (Throwable ignored) { continue; }
                             if (BandCatalog.looksLikeBand(name)) {
                                 wearables.add(BandCatalog.normalize(name) + " · "
                                         + HuaweiDeviceFamilies.describe(name));
                             }
                         }
                     }
-                    if (wearables.isEmpty()) {
-                        sb.append("○ 系统蓝牙：未配对华为穿戴（GT/WATCH 类需先配对）\n");
-                    } else {
-                        sb.append("● 系统已配对华为穿戴 ").append(wearables.size()).append(" 台：\n");
-                        for (String item : wearables) sb.append("   · ").append(item).append("\n");
-                    }
                 }
             }
         } catch (Throwable ignored) {
-            sb.append("○ 蓝牙：状态未知（需蓝牙权限）\n");
+            btDesc = getString(R.string.diag_bluetooth_unknown);
         }
-        sb.append(notificationAccessEnabled()
-                ? "● 通知使用权：已开启（手机通知会推送到手环）\n"
-                : "▲ 通知使用权：未开启，点上方按钮授权后手环才能收通知\n");
-        sb.append("● 天气：连接成功后由 OPPO 健康提供并自动下发\n");
-        return sb.toString();
+        rows.add(new DiagRow(btState, R.drawable.ic_bluetooth,
+                getString(R.string.diag_bluetooth), btDesc, chipText(btState)));
+
+        String bondedDesc;
+        int bondedState;
+        if (wearables.isEmpty()) {
+            bondedState = STATE_OFF;
+            bondedDesc = getString(R.string.diag_bonded_none);
+        } else {
+            bondedState = STATE_OK;
+            StringBuilder sb = new StringBuilder(
+                    getString(R.string.diag_bonded_count, wearables.size())).append(" · ");
+            for (int i = 0; i < wearables.size(); i++) {
+                if (i > 0) sb.append("；");
+                sb.append(wearables.get(i));
+            }
+            bondedDesc = sb.toString();
+        }
+        rows.add(new DiagRow(bondedState, R.drawable.ic_device,
+                getString(R.string.diag_bonded), bondedDesc, chipText(bondedState)));
+
+        // Notification access
+        boolean notify = notificationAccessEnabled();
+        rows.add(new DiagRow(notify ? STATE_OK : STATE_WARN, R.drawable.ic_bell,
+                getString(R.string.diag_notify),
+                getString(notify ? R.string.diag_notify_ok : R.string.diag_notify_off),
+                chipText(notify ? STATE_OK : STATE_WARN)));
+
+        // Weather
+        rows.add(new DiagRow(STATE_OK, R.drawable.ic_cloud,
+                getString(R.string.diag_weather), getString(R.string.diag_weather_info),
+                chipText(STATE_OK)));
+
+        // Data link stage / error
+        String stage = BridgePrefs.stage(this);
+        String err = BridgePrefs.error(this);
+        int linkState = err.isEmpty() ? STATE_OK : STATE_WARN;
+        String linkDesc = (stage.isEmpty() ? getString(R.string.link_prefix) :
+                getString(R.string.link_prefix) + " · " + stage)
+                + (err.isEmpty() ? "" : " / " + err);
+        rows.add(new DiagRow(linkState, R.drawable.ic_pulse,
+                getString(R.string.diag_link), linkDesc, chipText(linkState)));
+
+        return rows;
+    }
+
+    private String chipText(int state) {
+        return getString(switch (state) {
+            case STATE_OK -> R.string.diag_ok;
+            case STATE_WARN -> R.string.diag_warn;
+            default -> R.string.diag_off;
+        });
     }
 
     private boolean notificationAccessEnabled() {

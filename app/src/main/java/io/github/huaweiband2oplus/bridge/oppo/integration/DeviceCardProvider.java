@@ -155,12 +155,12 @@ public final class DeviceCardProvider extends ContentProvider {
         JSONObject data = new JSONObject()
                 .put("mDeviceId", deviceId)
                 .put("mDeviceName", BandCatalog.displayName(
-                        state.getString("modelId", ""), state.getString("name", "")))
+                        shapeModel(state), state.getString("name", "")))
                 .put("mMacAddress", mac)
                 .put("modelId", "OB19B1")
                 // An empty picture URL makes device space use icon_default_device, which looks like a phone.
-                // A band uses the system wristband picture; a watch shape uses the watch picture.
-                .put("mDeviceType", BandCatalog.spaceType(state.getString("modelId", "")))
+                // Shape is decided by the real Huawei model, not the fixed OPPO archive id.
+                .put("mDeviceType", BandCatalog.spaceType(shapeModel(state)))
                 .put("iconUrl", icon)
                 .put("mIconUrl", icon)
                 .put("mBatteryInfoList", batteries)
@@ -236,9 +236,17 @@ public final class DeviceCardProvider extends ContentProvider {
         }
     }
 
+    /** The real Huawei model (raw BLE code or Chinese name) when present, else the archive id. */
+    private static String shapeModel(io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
+        String raw = state.getString("rawModel", "");
+        if (!raw.isEmpty()) return raw;
+        String name = state.getString("name", "");
+        return name.isEmpty() ? state.getString("modelId", "") : name;
+    }
+
     private static String spaceIcon(io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
         return "android.resource://com.heytap.mydevices/drawable/"
-                + BandCatalog.spaceIcon(state.getString("modelId", ""));
+                + BandCatalog.spaceIcon(shapeModel(state));
     }
 
     @Override public String getType(Uri uri) {
@@ -422,7 +430,8 @@ public final class DeviceCardProvider extends ContentProvider {
         boolean registered = state.getBoolean("registered", false);
         String modelId = state.getString("modelId", "");
         display.putBoolean("registered", registered);
-        display.putString("name", BandCatalog.displayName(modelId, state.getString("name", "")));
+        display.putString("name", BandCatalog.displayName(
+                shapeModel(state), state.getString("name", "")));
         display.putString("deviceId", state.getString("deviceId", ""));
         display.putString("mac", state.getString("mac", ""));
         display.putString("modelId", modelId);

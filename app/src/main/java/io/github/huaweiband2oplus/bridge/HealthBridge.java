@@ -4,6 +4,8 @@ import android.content.Context;
 import android.util.Log;
 
 import io.github.bandbridge.core.BandSession;
+import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
+import io.github.huaweiband2oplus.bridge.oppo.data.DeviceImageStore;
 import io.github.huaweiband2oplus.bridge.oppo.data.HealthRecordStore;
 import io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs;
 import io.github.huaweiband2oplus.bridge.oppo.hook.OHealthSleepPlan;
@@ -115,7 +117,12 @@ public final class HealthBridge {
             syncSleep(context, store, deviceId, session, stats);
 
             if (stats.written > 0) notifyHook(context);
-            BridgePrefs.setStatus(context, renderStatus(stats, session, store));
+            String friendly = friendlyModel(session);
+            String headline = renderHeadline(stats);
+            BridgePrefs.setMetrics(context, friendly, stats.written, stats.duplicates,
+                    stats.failed, stats.samples, stats.nights, safeCount(store),
+                    session.lastDataAt(), session.stage(), session.lastError(), headline);
+            BridgePrefs.setStatus(context, headline);
             Log.i(TAG, "health sync samples=" + stats.samples + " nights=" + stats.nights
                     + " written=" + stats.written + " duplicate=" + stats.duplicates
                     + " failed=" + stats.failed + " firstError=" + stats.firstError);
@@ -137,30 +144,20 @@ public final class HealthBridge {
         }
     }
 
-    private static String renderStatus(Stats stats, BandSession session, HealthRecordStore store) {
-        String model = session.model().isEmpty() ? "华为手环" : session.model();
-        StringBuilder sb = new StringBuilder();
-        if (stats.written > 0) {
-            sb.append("已同步 ").append(stats.written).append(" 条新记录 · 设备 ").append(model);
-        } else if (stats.failed > 0) {
-            sb.append("⚠ 入队失败 ").append(stats.failed).append(" 条 · ")
-                    .append(stats.firstError == null ? "校验不通过" : stats.firstError);
-        } else if (stats.samples == 0) {
-            sb.append("手环暂无分钟数据 · 设备 ").append(model)
-                    .append(" · 请佩戴一段时间后等待同步");
-        } else {
-            sb.append("数据已是最新（").append(stats.duplicates).append(" 条重复）· 设备 ").append(model);
-        }
-        sb.append("\n样本 ").append(stats.samples).append(" 格 · 睡眠 ").append(stats.nights)
-                .append(" 晚 · 待写入 ").append(safeCount(store)).append(" 条");
-        long last = session.lastDataAt();
-        if (last > 0) {
-            sb.append(" · 最近数据 ").append((System.currentTimeMillis() - last) / 60_000L).append(" 分钟前");
-        }
-        String stage = session.stage();
-        String err = session.lastError();
-        if (err != null && !err.isEmpty()) sb.append("\n链路：").append(stage).append(" / ").append(err);
-        return sb.toString();
+    /** Short, human-readable headline; the numeric detail lives in structured metrics. */
+    private static String renderHeadline(Stats stats) {
+        if (stats.written > 0) return "已同步 " + stats.written + " 条新记录";
+        if (stats.failed > 0) return "入队失败 " + stats.failed + " 条"
+                + (stats.firstError == null ? "" : " · " + stats.firstError);
+        if (stats.samples == 0) return "手环暂无分钟数据 · 请佩戴一段时间后等待同步";
+        return "数据已是最新（" + stats.duplicates + " 条重复）";
+    }
+
+    /** Chinese retail name for the connected Huawei wearable (never an opaque code). */
+    private static String friendlyModel(BandSession session) {
+        String raw = session.model();
+        if (raw == null || raw.isEmpty()) return "华为穿戴设备";
+        return BandCatalog.displayName(raw, raw);
     }
 
     private static int safeCount(HealthRecordStore store) {
@@ -170,12 +167,16 @@ public final class HealthBridge {
     private static void publishDeviceCard(Context context, String deviceId, String mac, BandSession session) {
         try {
             LocalPrefs state = LocalPrefs.open(context, "band-state");
-            String model = session.model().isEmpty() ? "华为手环" : session.model();
+            String raw = session.model();
+            String friendly = (raw == null || raw.isEmpty())
+                    ? "华为穿戴设备" : BandCatalog.displayName(raw, raw);
             LocalPrefs.Editor editor = state.edit()
                     .putBoolean("registered", true)
                     .putString("deviceId", deviceId)
                     .putString("mac", mac)
-                    .putString("name", model)
+                    // Chinese retail name: OPPO Health shows this instead of "Kimi-B29FB".
+                    .putString("name", friendly)
+                    .putString("rawModel", raw == null ? "" : raw)
                     // OPPO Health hook expects this fixed model id for the band card / archive ownership.
                     .putString("modelId", "OB19B1")
                     .putString("firmware", "")
@@ -187,6 +188,8 @@ public final class HealthBridge {
             int battery = session.battery();
             if (battery >= 0 && battery <= 100) editor.putInt("battery", battery);
             editor.commit();
+            // Publish the bundled Huawei device picture (offline, no Xiaomi download).
+            DeviceImageStore.requestRefresh(context);
         } catch (Throwable ignored) {
             Log.w(TAG, "device card publish failed", ignored);
         }

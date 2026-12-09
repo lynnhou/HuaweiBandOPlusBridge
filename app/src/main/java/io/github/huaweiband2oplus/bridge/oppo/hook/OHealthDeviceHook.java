@@ -862,6 +862,11 @@ public final class OHealthDeviceHook {
             String name = prefs.getString("name", "");
             if (deviceId == null || deviceId.isBlank() || mac == null || mac.isBlank()
                     || name == null || name.isBlank()) return null;
+            // A cached snapshot written by an older version may still hold a raw
+            // hardware code (e.g. "Kimi-B29FB"). Never surface that to the user.
+            String cachedModel = prefs.getString("modelId", "");
+            name = io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog
+                    .displayName(cachedModel, name);
             Bundle display = new Bundle();
             display.putBoolean("registered", true);
             display.putBoolean("connected", false);

@@ -209,8 +209,10 @@ public final class BandSyncService extends Service {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
         NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
-        NotificationChannel channel = new NotificationChannel(CHANNEL, "手环桥接", NotificationManager.IMPORTANCE_LOW);
-        channel.setDescription("华为手环与 OPPO 健康同步状态");
+        NotificationChannel channel = new NotificationChannel(CHANNEL, "O2O 桥接状态", NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription("华为穿戴与 OPPO 健康的数据同步状态");
+        channel.enableVibration(false);
+        channel.setSound(null, null);
         manager.createNotificationChannel(channel);
     }
 
@@ -227,11 +229,19 @@ public final class BandSyncService extends Service {
         Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CHANNEL)
                 : new Notification.Builder(this);
-        return builder.setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-                .setContentTitle("华为手环 → OPPO 健康")
+        builder.setSmallIcon(R.drawable.ic_stat_bridge)
+                .setContentTitle("O2O · 华为穿戴 → OPPO 健康")
                 .setContentText(text)
                 .setContentIntent(pi)
                 .setOngoing(true)
-                .build();
+                .setOnlyAlertOnce(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            builder.setColor(getColor(R.color.accent));
+            builder.setSmallIcon(R.drawable.ic_stat_bridge);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            builder.setColorized(false);
+        }
+        return builder.build();
     }
 }

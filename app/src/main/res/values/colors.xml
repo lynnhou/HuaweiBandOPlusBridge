@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ColorOS-like light system palette -->
+    <color name="bg">#FFF2F3F5</color>
+    <color name="surface">#FFFFFFFF</color>
+    <color name="surface_soft">#FFF7F8FA</color>
+    <color name="divider">#FFECEEF1</color>
+
+    <color name="text_primary">#FF1A1C1E</color>
+    <color name="text_secondary">#FF86898F</color>
+    <color name="text_tertiary">#FFB0B4BA</color>
+
+    <color name="accent">#FF0A59F7</color>
+    <color name="accent_pressed">#FF0A4FD8</color>
+    <color name="accent_soft">#FFEAF1FF</color>
+    <color name="accent_soft_pressed">#FFDCE8FF</color>
+
+    <color name="ok">#FF00B578</color>
+    <color name="ok_soft">#FFE6F7F0</color>
+    <color name="warn">#FFFF8A1F</color>
+    <color name="warn_soft">#FFFFF2E4</color>
+    <color name="error">#FFF0483E</color>
+    <color name="error_soft">#FFFDECEA</color>
+    <color name="purple">#FF7A5AF8</color>
+    <color name="purple_soft">#FFF0EDFF</color>
+
+    <color name="dot_neutral">#FFC4C8CE</color>
+</resources>

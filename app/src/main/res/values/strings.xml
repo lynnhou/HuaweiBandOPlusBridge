@@ -1,25 +1,77 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">手环桥接健康</string>
-    <string name="app_name_full">华为手环桥接 OPPO 健康</string>
-    <string name="app_description">华为手环健康数据桥接到 OPPO 健康 — 步数/心率/睡眠同步</string>
+    <string name="app_name">O2O</string>
+    <string name="app_name_full">O2O · 华为穿戴桥接 OPPO 健康</string>
+    <string name="app_description">O2O — 华为穿戴设备系统级桥接到 OPPO 健康（步数 / 心率 / 血氧 / 睡眠 / 通知 / 天气）</string>
 
-    <string name="header_title">手环桥接健康</string>
-    <string name="header_subtitle">HarmonyOS 手环 → OPPO 健康 · 数据同步桥</string>
+    <string name="header_title">O2O</string>
+    <string name="header_subtitle">华为穿戴 → OPPO 健康</string>
+    <string name="header_tagline">系统级数据桥接 · LSPosed 模块</string>
 
     <string name="section_status">当前状态</string>
-    <string name="status_initial">尚未启动</string>
-
     <string name="section_connect">连接控制</string>
+    <string name="section_diag">环境诊断</string>
+    <string name="section_guide">使用说明</string>
+
+    <string name="status_initial">尚未启动</string>
+    <string name="status_idle">等待连接</string>
+    <string name="status_running">运行中</string>
+    <string name="status_stopped">已停止</string>
+
+    <string name="label_device">连接设备</string>
+    <string name="label_bridge_id">OPPO 侧桥接 ID</string>
+    <string name="label_bridge_id_hint">OPPO 健康识别用内部标识，非手环型号</string>
+    <string name="label_metrics">同步概览</string>
+    <string name="metric_samples">样本格数</string>
+    <string name="metric_nights">睡眠晚数</string>
+    <string name="metric_pending">待写入</string>
+    <string name="metric_last">最近数据</string>
+    <string name="metric_unit_count">条</string>
+    <string name="metric_unit_night">晚</string>
+    <string name="metric_unit_min">分钟前</string>
+
+    <string name="link_prefix">链路</string>
+    <string name="link_ok">正常</string>
+    <string name="diag_ok">正常</string>
+    <string name="diag_warn">注意</string>
+    <string name="diag_off">未开启</string>
+
     <string name="btn_start">开始连接手环</string>
     <string name="btn_start_stop">停止连接</string>
-    <string name="btn_battery">忽略电池优化（后台保活）</string>
-    <string name="btn_bluetooth">打开系统蓝牙设置（配对手表）</string>
-    <string name="btn_notify">开启通知使用权（手机通知推到手环）</string>
+    <string name="btn_battery">电池优化白名单</string>
+    <string name="btn_battery_hint">保持后台持续同步</string>
+    <string name="btn_bluetooth">系统蓝牙设置</string>
+    <string name="btn_bluetooth_hint">配对手表 / 手环</string>
+    <string name="btn_notify">通知使用权</string>
+    <string name="btn_notify_hint">手机通知推送到手环</string>
 
-    <string name="section_diag">环境诊断</string>
     <string name="diag_initial">检测中…</string>
+    <string name="diag_lsposed">LSPosed 模块</string>
+    <string name="diag_lsposed_ok">已激活 · OPPO 健康已加载</string>
+    <string name="diag_lsposed_pending">已加载但未就绪，请重启 OPPO 健康</string>
+    <string name="diag_lsposed_off">未检测到 · 请启用并勾选作用域后重启</string>
+    <string name="diag_lsposed_unknown">状态未知</string>
+    <string name="diag_oppo_health">OPPO 健康</string>
+    <string name="diag_installed">已安装</string>
+    <string name="diag_not_installed">未安装</string>
+    <string name="diag_huawei_health">华为运动健康</string>
+    <string name="diag_huawei_hint">会占用手环蓝牙，需二选一</string>
+    <string name="diag_bluetooth">蓝牙</string>
+    <string name="diag_bluetooth_on">已开启</string>
+    <string name="diag_bluetooth_off">未开启</string>
+    <string name="diag_bluetooth_na">不可用</string>
+    <string name="diag_bluetooth_unknown">状态未知（需蓝牙权限）</string>
+    <string name="diag_bonded">已配对华为穿戴</string>
+    <string name="diag_bonded_none">未配对（GT / WATCH 类需先在系统蓝牙配对）</string>
+    <string name="diag_bonded_count">%1$d 台设备</string>
+    <string name="diag_notify">通知使用权</string>
+    <string name="diag_notify_ok">已开启 · 通知会推送到手环</string>
+    <string name="diag_notify_off">未开启 · 点上方按钮授权后生效</string>
+    <string name="diag_weather">天气下发</string>
+    <string name="diag_weather_info">连接后由 OPPO 健康提供并自动同步</string>
+    <string name="diag_link">数据链路</string>
+    <string name="device_badge_watch">手表</string>
+    <string name="device_badge_band">手环</string>
 
-    <string name="section_guide">使用说明</string>
-    <string name="guide_text">【独占直连模式】手环同一时间只能连一个 App，需先让它脱离华为运动健康：\n\n0. 环境要求：Android 15+ / ColorOS 15、KernelSU 或 Magisk 已给本 App Root、LSPosed 支持 API 102。\n\n1. 在 LSPosed 启用本模块，作用域勾选 com.heytap.health、com.heytap.mydevices、com.coloros.alarmclock，重启手机，并打开一次 OPPO 健康让账户被采纳。\n\n2. 打开华为运动健康 → 设备 → 手环 → 断开连接或删除设备（不要只退出登录）；若无需历史数据可直接卸载它。\n\n3. 系统设置 → 应用 → 华为运动健康 → 权限 → 关闭「附近的设备/蓝牙」权限，防止它后台抢连。\n\n4. GT/WATCH 类手表先在系统蓝牙设置中配对（本页有快捷按钮），首次安装后重启一次手机。\n\n5. 回到本 App 点「开始连接手环」，首次配对请在手表/手环屏幕上确认。\n\n6. 数据同步：步数/心率/血氧/睡眠每分钟拉取并写入 OPPO 健康。状态栏会显示「样本格数 / 睡眠晚数 / 待写入条数」；若显示「入队失败」，请把该提示反馈给开发者。\n\n7. 天气（手机→手环）：由 OPPO 健康的天气能力提供，连接成功后自动请求刷新；需 OPPO 健康有定位权限。\n\n8. 通知（手机→手环）：点上方「开启通知使用权」并允许本应用读取通知，微信/QQ/短信等即可推送到手环。\n\n注：状态栏的「桥接ID miband11_…」是 OPPO 健康识别桥接设备所需的内部 ID，不是手环型号；真实型号显示在「设备」后面。</string>
+    <string name="guide_text">【独占直连】手环同一时间只能被一个 App 连接，需先让它脱离华为运动健康。\n\n① 环境：Android 15+ / ColorOS、已 Root（KernelSU 或 Magisk）、LSPosed API 102。\n\n② 在 LSPosed 启用 O2O，作用域勾选 com.heytap.health、com.heytap.mydevices、com.coloros.alarmclock，重启手机，并打开一次 OPPO 健康让账户被采纳。\n\n③ 华为运动健康 → 设备 → 断开 / 删除手环（不要只退出登录）；无需历史数据可直接卸载。\n\n④ 系统设置 → 应用 → 华为运动健康 → 权限 → 关闭「附近的设备」，防止后台抢连。\n\n⑤ GT / WATCH 类手表先在系统蓝牙中配对；本页「系统蓝牙设置」可快速前往。\n\n⑥ 回到 O2O 点「开始连接手环」，首次配对请在手表 / 手环上确认。\n\n⑦ 数据：步数 / 心率 / 血氧 / 睡眠每分钟拉取并写入 OPPO 健康；上方「同步概览」显示样本、睡眠与队列状态。\n\n⑧ 天气与通知：连接成功后自动请求 OPPO 健康天气刷新（需定位权限）；点「通知使用权」授权后，微信 / QQ / 短信等即可推送到手环。</string>
 </resources>

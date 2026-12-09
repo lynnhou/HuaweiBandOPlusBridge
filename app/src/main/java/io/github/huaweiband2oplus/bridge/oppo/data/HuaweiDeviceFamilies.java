@@ -38,16 +38,21 @@ public final class HuaweiDeviceFamilies {
 
     public static Family classify(String model) {
         if (model == null || model.isBlank()) return Family.GENERIC;
-        String m = model.trim().toUpperCase(Locale.ROOT)
+        // Codename / hardware codes (e.g. "Kimi-B29FB") carry no readable token,
+        // so resolve to the Chinese retail name first, then classify that.
+        String friendly = BandCatalog.normalize(model);
+        String m = (friendly + " " + model).toUpperCase(Locale.ROOT)
                 .replace('-', ' ').replace('_', ' ').replaceAll("\\s+", " ").trim();
-        if (m.contains("BAND") || m.contains("WATCH FIT") || m.contains("HUAWEI FIT")) {
+        if (m.contains("手环") || m.contains("BAND") || m.contains("WATCH FIT")
+                || m.contains("HUAWEI FIT") || m.contains("FIT")) {
             return Family.BAND_LITE;
         }
+        if (m.contains("GT")) return Family.GT_CLASSIC;
         if (m.contains("ULTIMATE") || m.matches(".*WATCH\\s*[3-9].*")
-                || m.matches(".*WATCH[3-9].*") || m.contains("HONOR") || m.contains("MAGIC")) {
+                || m.matches(".*WATCH[3-9].*") || m.contains("HONOR") || m.contains("MAGIC")
+                || m.contains("华为 WATCH")) {
             return Family.WATCH_HARMONY;
         }
-        if (m.contains("GT")) return Family.GT_CLASSIC;
         return Family.GENERIC;
     }
 

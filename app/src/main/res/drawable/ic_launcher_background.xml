@@ -5,10 +5,10 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:fillColor="#101A2E"
+        android:fillColor="#0A59F7"
         android:pathData="M0,0h108v108h-108z"/>
-    <!-- subtle horizon band to ground the bridge -->
+    <!-- subtle lower band to ground the bridge, still in the brand family -->
     <path
-        android:fillColor="#16233D"
+        android:fillColor="#3D7BFF"
         android:pathData="M0,66h108v42h-108z"/>
 </vector>

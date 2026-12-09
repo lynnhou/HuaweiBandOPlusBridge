@@ -44,6 +44,8 @@ jobs:
           test -s "$APK"
           unzip -l "$APK" | grep -E 'META-INF/xposed/(java_init.list|module.prop|scope.list)'
           unzip -l "$APK" | grep -E 'classes.*\.dex' | head -5
+          # Bundled Huawei device pictures must ship in the APK (no Xiaomi download).
+          unzip -l "$APK" | grep -E 'assets/huawei_(band9|watch)\.png'
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
