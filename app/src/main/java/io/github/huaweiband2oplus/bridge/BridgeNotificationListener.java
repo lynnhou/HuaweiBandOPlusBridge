@@ -213,18 +213,11 @@ public final class BridgeNotificationListener extends NotificationListenerServic
     public void onNotificationRemoved(StatusBarNotification sbn) {
         if (sbn == null) return;
         String key = sbn.getKey();
-        boolean isAlarm = sbn.getPackageName() != null
-                && (sbn.getPackageName().contains("alarmclock")
-                    || sbn.getPackageName().contains("clock"));
         Meta m = forwarded.remove(key);
         if (m != null) {
             try {
                 BandSyncService.removeNotification(m.type, m.app, m.key, m.id, m.channel, m.category);
             } catch (Throwable ignored) { }
-            // If this was an alarm notification, also stop the band's alarm ringing.
-            if (isAlarm) {
-                try { BandSyncService.stopAlarm(); } catch (Throwable ignored) { }
-            }
             return;
         }
         // Fallback: the notification may not have been in `forwarded` (posted before the
@@ -241,10 +234,6 @@ public final class BridgeNotificationListener extends NotificationListenerServic
             String channel = text(n.getChannelId());
             String category = n.category == null ? "" : n.category;
             BandSyncService.removeNotification(type, app, key, id, channel, category);
-            // If this was an alarm notification, also stop the band's alarm ringing.
-            if (isAlarm) {
-                try { BandSyncService.stopAlarm(); } catch (Throwable ignored) { }
-            }
         } catch (Throwable ignored) { }
     }
 
