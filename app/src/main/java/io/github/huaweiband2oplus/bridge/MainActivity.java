@@ -866,40 +866,11 @@ public class MainActivity extends AppCompatActivity {
         navFrame.animate().translationY(0f).setDuration(180).start();
     }
 
-    /** Horizontal fling switches pages; purely vertical scrolling is left to ScrollView. */
+    /** No horizontal swipe — page switching is via the bottom nav bar only.
+     *  This avoids accidental page switches during vertical scrolling. */
     private void setupGestures() {
-        final GestureDetector detector = new GestureDetector(this,
-                new GestureDetector.SimpleOnGestureListener() {
-                    @Override public boolean onDown(MotionEvent e) { return true; }
-
-                    @Override public boolean onFling(MotionEvent e1, MotionEvent e2,
-                                                    float velocityX, float velocityY) {
-                        if (e1 == null || e2 == null) return false;
-                        float dx = e2.getX() - e1.getX();
-                        float dy = e2.getY() - e1.getY();
-                        // Require a clear horizontal intent: 100dp minimum, 1.8x ratio, and
-                        // horizontal velocity must dominate. This prevents accidental page
-                        // switches during vertical scrolling.
-                        if (Math.abs(dx) < dp(100)) return false;
-                        if (Math.abs(dx) < Math.abs(dy) * 1.8f) return false;
-                        if (Math.abs(velocityX) < 200 || Math.abs(velocityX) < Math.abs(velocityY) * 1.5f) return false;
-                        if (isSubPage(currentPage)) {
-                            if (dx > 0) { goBack(); return true; }
-                            return false;
-                        }
-                        int target = dx < 0
-                                ? (currentPage < PAGE_SETTINGS ? currentPage + 1 : PAGE_HOME)
-                                : (currentPage > PAGE_HOME ? currentPage - 1 : PAGE_SETTINGS);
-                        if (target == currentPage) return false;
-                        selectPage(target, true);
-                        return true;
-                    }
-                });
-        // Returning false lets the ScrollView keep normal vertical scrolling.
-        rootScroll.setOnTouchListener((v, event) -> {
-            detector.onTouchEvent(event);
-            return false;
-        });
+        // Intentionally empty: no GestureDetector, no touch listener on rootScroll.
+        // ScrollView handles all vertical scrolling naturally.
     }
 
     private void goBack() {
