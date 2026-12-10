@@ -309,11 +309,16 @@ public final class DeviceCardProvider extends ContentProvider {
         java.util.List<String> segments = uri.getPathSegments();
         if (segments.size() == 1 && "device_image".equals(segments.get(0))) return true;
         return segments.size() == 2 && "device_image".equals(segments.get(0))
-                && segments.get(1).matches("miband-body-\\d+\\.png");
+                && segments.get(1).endsWith(".png");
     }
 
     private String bodyIcon(io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
-        return resourceIcon(state);
+        // Use the content URI from DeviceImageStore (which copies the bundled PNG to
+        // private storage and serves it via openFile). The device space process cannot
+        // load android.resource:// URIs from our package, but it CAN read content://
+        // URIs from our exported DeviceCardProvider.
+        String contentUri = DeviceImageStore.uri(getContext());
+        return contentUri.isEmpty() ? resourceIcon(state) : contentUri;
     }
 
     /** Stable bundled-resource URI handed to the Health hook (Glide loads it directly). */
