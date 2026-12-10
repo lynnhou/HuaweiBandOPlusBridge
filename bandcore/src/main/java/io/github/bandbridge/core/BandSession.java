@@ -298,6 +298,26 @@ public final class BandSession {
     }
 
     /**
+     * Stop the band's currently ringing alarm by clearing all event alarm slots.
+     * The alarms are re-sent on the next heartbeat sync (AlarmBridge.syncNow).
+     * This is called when the phone dismisses an alarm notification.
+     */
+    public boolean stopAlarm() {
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return false;
+        try {
+            Alarms.EventAlarmsRequest req = new Alarms.EventAlarmsRequest(r.params());
+            // Empty list → Gadgetbridge sends a bare index-1 entry → band clears all slots
+            r.sendOnly(req);
+            Probe.post("hwalarm", "stop | cleared all event alarm slots");
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwalarm", "stop fail | " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
      * Software-side "enable health research features", the way Huawei Health does on every
      * connect: a freshly reset / re-paired band leaves continuous HR, SpO2 and TruSleep OFF,
      * and it refuses to show the pressure / pulse-wave arrhythmia research entries until the
