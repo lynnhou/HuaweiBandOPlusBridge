@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ColorOS-like dark system palette. Overrides only the named colours; every
+         layout/drawable references them, so switching night mode recolours the UI. -->
+    <color name="bg">#FF0E1116</color>
+    <color name="surface">#FF1A1F27</color>
+    <color name="surface_soft">#FF232A34</color>
+    <color name="divider">#FF2C333E</color>
+
+    <color name="text_primary">#FFECEFF4</color>
+    <color name="text_secondary">#FF99A2AF</color>
+    <color name="text_tertiary">#FF707A88</color>
+
+    <!-- Medium blue: readable as link text on dark surfaces and as a button
+         background behind white label text. -->
+    <color name="accent">#FF4D86F7</color>
+    <color name="accent_pressed">#FF3A70E0</color>
+    <color name="accent_soft">#FF1C2C4C</color>
+    <color name="accent_soft_pressed">#FF273C63</color>
+
+    <color name="ok">#FF3ED9A4</color>
+    <color name="ok_soft">#FF15362C</color>
+    <color name="warn">#FFFFB259</color>
+    <color name="warn_soft">#FF3A2C18</color>
+    <color name="error">#FFFF746B</color>
+    <color name="error_soft">#FF3B1F1D</color>
+    <color name="purple">#FFB39BFF</color>
+    <color name="purple_soft">#FF2A2340</color>
+
+    <color name="dot_neutral">#FF4A5361</color>
+</resources>

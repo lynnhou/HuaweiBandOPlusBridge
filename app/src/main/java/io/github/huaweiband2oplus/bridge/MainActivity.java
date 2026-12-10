@@ -2,13 +2,22 @@ package io.github.huaweiband2oplus.bridge;
 
 import android.Manifest;
 import android.app.NotificationManager;
+import android.content.ComponentName;
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.PowerManager;
+import android.provider.MediaStore;
 import android.provider.Settings;
 import android.util.TypedValue;
 import android.view.GestureDetector;
@@ -16,6 +25,7 @@ import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -27,6 +37,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.app.ActivityCompat;
 import androidx.core.graphics.Insets;
@@ -35,6 +46,7 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -43,8 +55,10 @@ import io.github.huaweiband2oplus.bridge.oppo.data.ModuleReceiptStore;
 
 /**
  * Permission gate, service control, visual status dashboard, environment diagnostics and
- * the 1.2.0 interaction layer: directional page slides, horizontal swipe navigation,
- * Android predictive back, a collapsing pinned header and a scroll-reactive bottom bar.
+ * the 1.3.0 interaction layer: a true floating bottom bar with a water-flow indicator,
+ * synchronised whole-page slides, secondary pages with a real back button / swipe-back,
+ * a collapsing header whose blue block narrows by ~1/3, light/dark theming, a
+ * user-selectable header colour, configurable log retention and one-tap donations.
  */
 public class MainActivity extends AppCompatActivity {
     private static final int PERMISSION_REQUEST = 1001;
@@ -58,17 +72,45 @@ public class MainActivity extends AppCompatActivity {
     private static final int PAGE_HOME = 0;
     private static final int PAGE_CONNECT = 1;
     private static final int PAGE_DATA = 2;
-    private static final int PAGE_ABOUT = 3;
+    private static final int PAGE_SETTINGS = 3;
     private static final int PAGE_LOGS = 4;
-    private static final int PAGE_ROOT = 5;
+    private static final int PAGE_GUIDE = 5;
+    private static final int PAGE_ABOUT = 6;
+    private static final int PAGE_DONATE = 7;
+    private static final int PAGE_ROOT = 8;
+
+    /** Decoded from the two poster images supplied by the user. */
+    private static final String WECHAT_PAY_URL =
+            "wxp://f2f0Pt0H4HUlW3ps-msz5sy47AU1sj8Xa-w0bk46APNjOAw";
+    private static final String ALIPAY_PAY_URL =
+            "https://qr.alipay.com/tsx12662u7aw1qipgov2ba3";
+
+    /** Eight common header colours, each a left-to-right gradient pair. */
+    private static final int[][] HEADER_COLORS = {
+            {0xFF0A59F7, 0xFF3D7BFF},  // 经典蓝
+            {0xFF23262B, 0xFF3A3F47},  // 曜石黑
+            {0xFF0E9F6E, 0xFF34D399},  // 薄荷绿
+            {0xFFEA580C, 0xFFFB923C},  // 珊瑚橙
+            {0xFFDB2777, 0xFFF472B6},  // 樱花粉
+            {0xFF6D28D9, 0xFFA78BFA},  // 极光紫
+            {0xFF0E7490, 0xFF22D3EE},  // 青碧蓝
+            {0xFFB91C1C, 0xFFEF4444},  // 中国红
+    };
+    private static final int[] HEADER_COLOR_NAMES = {
+            R.string.color_blue, R.string.color_black, R.string.color_green, R.string.color_orange,
+            R.string.color_pink, R.string.color_purple, R.string.color_cyan, R.string.color_red,
+    };
+
+    private static final DecelerateInterpolator FLOW = new DecelerateInterpolator(1.5f);
 
     private View headerView;
-    private View headerTagline;
+    private View headerBack;
     private View navFrame;
+    private View bottomNav;
+    private View navIndicator;
     private View pages;
     private ScrollView rootScroll;
     private TextView headerTitle;
-    private TextView headerSubtitle;
 
     private View sectionStatus;
     private View sectionGuide;
@@ -77,17 +119,19 @@ public class MainActivity extends AppCompatActivity {
     private View sectionLinked;
     private View sectionHealth;
     private View sectionDiag;
-    private View sectionAbout;
+    private View sectionSettings;
     private View sectionLogs;
+    private View sectionAbout;
+    private View sectionDonate;
     private View sectionRoot;
 
     private View tabHome;
     private View tabConnect;
     private View tabData;
-    private View tabAbout;
+    private View tabSettings;
 
     private int currentPage = PAGE_HOME;
-    /** Main tab to return to when leaving a sub-page (logs / root). */
+    /** Main tab to return to when leaving a secondary page. */
     private int lastMainPage = PAGE_HOME;
 
     private TextView statusChip;
@@ -115,22 +159,26 @@ public class MainActivity extends AppCompatActivity {
     private int headerTopPadding;
     private float collapseProgress = -1f;
     private boolean navHidden;
+    private int navTabWidth;
 
     private interface BoolGetter { boolean get(); }
     private interface BoolSetter { void set(boolean value); }
     private interface RowAction { void run(); }
     private interface RootAction { void run(RootEnhancer.Callback callback); }
+    private interface TextSupplier { String get(); }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         bindViews();
         setupImmersive();
+        applyHeaderColor();
         buildRows();
         setupButtons();
         setupScrollEffects();
         setupGestures();
         setupPredictiveBack();
+        setupNavIndicator();
         refresh();
         RootEnhancer.probeAsync((root, lines) -> runOnUiThread(() -> {
             rootAvailable = root;
@@ -151,10 +199,11 @@ public class MainActivity extends AppCompatActivity {
 
     private void bindViews() {
         headerView = findViewById(R.id.header_view);
-        headerTagline = findViewById(R.id.header_tagline);
+        headerBack = findViewById(R.id.header_back);
         headerTitle = findViewById(R.id.header_title);
-        headerSubtitle = findViewById(R.id.header_subtitle);
         navFrame = findViewById(R.id.nav_frame);
+        bottomNav = findViewById(R.id.bottom_nav);
+        navIndicator = findViewById(R.id.nav_indicator);
         pages = findViewById(R.id.pages);
         rootScroll = findViewById(R.id.root_scroll);
 
@@ -165,14 +214,16 @@ public class MainActivity extends AppCompatActivity {
         sectionLinked = findViewById(R.id.section_linked);
         sectionHealth = findViewById(R.id.section_health);
         sectionDiag = findViewById(R.id.section_diag);
-        sectionAbout = findViewById(R.id.section_about);
+        sectionSettings = findViewById(R.id.section_settings);
         sectionLogs = findViewById(R.id.section_logs);
+        sectionAbout = findViewById(R.id.section_about);
+        sectionDonate = findViewById(R.id.section_donate);
         sectionRoot = findViewById(R.id.section_root);
 
         tabHome = findViewById(R.id.tab_home);
         tabConnect = findViewById(R.id.tab_connect);
         tabData = findViewById(R.id.tab_data);
-        tabAbout = findViewById(R.id.tab_about);
+        tabSettings = findViewById(R.id.tab_settings);
 
         statusChip = findViewById(R.id.status_chip);
         statusHeadline = findViewById(R.id.status_headline);
@@ -192,17 +243,12 @@ public class MainActivity extends AppCompatActivity {
 
     /**
      * Edge-to-edge with a transparent status bar. The top inset (status bar + display
-     * cutout) is added to the pinned blue header so the centred camera never covers the
-     * title; the bottom inset is added to the floating nav so it clears the gesture bar.
+     * cutout) is added to the pinned header so the centred camera never covers the
+     * title; the bottom inset is added to the FLOATING nav (an overlay, not a reserved row).
      */
     private void setupImmersive() {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
-        WindowInsetsControllerCompat controller =
-                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        if (controller != null) {
-            controller.setAppearanceLightStatusBars(false);   // white icons on blue header
-            controller.setAppearanceLightNavigationBars(true); // dark icons on light content
-        }
+        updateSystemBarIcons(0f);
         headerTopPadding = dp(24);
         ViewCompat.setOnApplyWindowInsetsListener(headerView, (v, insets) -> {
             Insets bars = insets.getInsets(
@@ -210,6 +256,7 @@ public class MainActivity extends AppCompatActivity {
             headerTopPadding = bars.top + dp(20);
             v.setPadding(headerSidePadding(), headerTopPadding,
                     headerSidePadding(), headerBottomPadding());
+            applyHeaderMargins(Math.max(0f, collapseProgress));
             return insets;
         });
         ViewCompat.setOnApplyWindowInsetsListener(navFrame, (v, insets) -> {
@@ -222,16 +269,50 @@ public class MainActivity extends AppCompatActivity {
         ViewCompat.requestApplyInsets(navFrame);
     }
 
+    /** White icons on the blue header; dark icons once the block has narrowed on light bg. */
+    private void updateSystemBarIcons(float collapse) {
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
+        if (controller == null) return;
+        boolean night = (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        controller.setAppearanceLightStatusBars(!night && collapse > 0.55f);
+        controller.setAppearanceLightNavigationBars(!night);
+    }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    private int headerSidePadding() {
-        return dp(22) + Math.round(dp(12) * collapseProgress);
-    }
+    private int headerSidePadding() { return dp(22); }
 
     private int headerBottomPadding() {
-        return Math.round(dp(24) - dp(14) * collapseProgress);
+        return Math.round(dp(24) - dp(14) * Math.max(0f, collapseProgress));
+    }
+
+    /**
+     * Shrink the blue block itself by ~1/3 of the screen width at full collapse:
+     * 1/6 of the width on EACH side, capped at 80dp. Padding only moves the text,
+     * so margins are required to actually narrow the coloured block.
+     */
+    private void applyHeaderMargins(float p) {
+        if (!(headerView.getLayoutParams() instanceof LinearLayout.LayoutParams)) return;
+        LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) headerView.getLayoutParams();
+        int screen = getResources().getDisplayMetrics().widthPixels;
+        int maxInset = Math.min(dp(80), Math.round(screen / 6f));
+        int inset = Math.round(maxInset * p);
+        if (lp.leftMargin == inset && lp.rightMargin == inset) return;
+        lp.leftMargin = inset;
+        lp.rightMargin = inset;
+        headerView.setLayoutParams(lp);
+    }
+
+    private void applyHeaderColor() {
+        int index = BridgePrefs.headerColorIndex(this);
+        if (index < 0 || index >= HEADER_COLORS.length) index = 0;
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{HEADER_COLORS[index][0], HEADER_COLORS[index][1]});
+        headerView.setBackground(bg);
     }
 
     // ---------------------------------------------------------------------
@@ -266,6 +347,15 @@ public class MainActivity extends AppCompatActivity {
         }
         host.addView(row);
         addDivider(host);
+    }
+
+    /** Action row whose description shows the current value and refreshes with refresh(). */
+    private void addActionRow(LinearLayout host, int icon, String title,
+                              TextSupplier desc, RowAction action) {
+        addRow(host, icon, title, desc.get(), false, null, null, action);
+        View row = host.getChildAt(host.getChildCount() - 2);   // addRow appends a divider
+        TextView descView = row.findViewById(R.id.row_desc);
+        rowRefreshers.add(() -> descView.setText(desc.get()));
     }
 
     private void addDivider(LinearLayout host) {
@@ -354,7 +444,69 @@ public class MainActivity extends AppCompatActivity {
                     applyHealth(2, v);
                 }, null);
 
+        buildSettingsRows();
         buildRootRows();
+    }
+
+    private void buildSettingsRows() {
+        LinearLayout host = findViewById(R.id.rows_settings);
+        addActionRow(host, R.drawable.ic_moon,
+                getString(R.string.settings_theme), this::themeDesc, this::showThemeDialog);
+        addActionRow(host, R.drawable.ic_palette,
+                getString(R.string.settings_header_color), this::colorDesc,
+                this::showHeaderColorDialog);
+        addActionRow(host, R.drawable.ic_settings,
+                getString(R.string.settings_log_retention), this::retentionDesc,
+                this::showLogRetentionDialog);
+        addRow(host, R.drawable.ic_queue,
+                getString(R.string.settings_log_auto_trim),
+                getString(R.string.settings_log_auto_trim_desc),
+                true, () -> BridgePrefs.logAutoTrim(this),
+                v -> BridgePrefs.setLogAutoTrim(this, v), null);
+        addRow(host, R.drawable.ic_warn,
+                getString(R.string.settings_log_clear),
+                getString(R.string.settings_log_clear_desc),
+                false, null, null, this::confirmClearLogs);
+        addRow(host, R.drawable.ic_guide,
+                getString(R.string.settings_guide), getString(R.string.settings_guide_desc),
+                false, null, null, () -> selectPage(PAGE_GUIDE, true));
+        addRow(host, R.drawable.ic_info,
+                getString(R.string.settings_about), getString(R.string.settings_about_desc),
+                false, null, null, () -> selectPage(PAGE_ABOUT, true));
+        addRow(host, R.drawable.ic_gift,
+                getString(R.string.settings_donate), getString(R.string.settings_donate_desc),
+                false, null, null, () -> selectPage(PAGE_DONATE, true));
+    }
+
+    private String themeDesc() {
+        int mode = BridgePrefs.themeMode(this);
+        int label = switch (mode) {
+            case 1 -> R.string.theme_desc_light;
+            case 2 -> R.string.theme_desc_dark;
+            default -> R.string.theme_desc_system;
+        };
+        return getString(R.string.settings_theme_desc) + " · " + getString(label);
+    }
+
+    private String colorDesc() {
+        int index = BridgePrefs.headerColorIndex(this);
+        if (index < 0 || index >= HEADER_COLOR_NAMES.length) index = 0;
+        return getString(R.string.header_color_desc, getString(HEADER_COLOR_NAMES[index]));
+    }
+
+    private String retentionDesc() {
+        return getString(R.string.log_retention_desc, retentionShort());
+    }
+
+    private String retentionShort() {
+        int h = BridgePrefs.logRetentionHours(this);
+        return getString(switch (h) {
+            case 6 -> R.string.log_retention_6h_short;
+            case 72 -> R.string.log_retention_3d_short;
+            case 168 -> R.string.log_retention_7d_short;
+            case 0 -> R.string.log_retention_forever_short;
+            default -> R.string.log_retention_24h_short;
+        });
     }
 
     private void buildRootRows() {
@@ -409,8 +561,114 @@ public class MainActivity extends AppCompatActivity {
     }
 
     // ---------------------------------------------------------------------
-    // Navigation, animation, gestures and predictive back
+    // Settings dialogs
     // ---------------------------------------------------------------------
+
+    private void showThemeDialog() {
+        final int[] modes = {0, 1, 2};
+        CharSequence[] labels = {
+                getString(R.string.theme_mode_system),
+                getString(R.string.theme_mode_light),
+                getString(R.string.theme_mode_dark),
+        };
+        int current = BridgePrefs.themeMode(this);
+        int checked = current >= 0 && current <= 2 ? current : 0;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.theme_dialog_title)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    BridgePrefs.setThemeMode(this, modes[which]);
+                    AppCompatDelegate.setDefaultNightMode(
+                            BridgeApplication.nightModeFor(modes[which]));
+                    d.dismiss();       // AppCompat recreates the Activity with the new theme
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void showHeaderColorDialog() {
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(8), dp(8), dp(8), dp(8));
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(list);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.header_color_dialog_title)
+                .setView(scroll)
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        int current = BridgePrefs.headerColorIndex(this);
+        for (int i = 0; i < HEADER_COLORS.length; i++) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(10), dp(12), dp(10));
+            row.setClickable(true);
+            row.setFocusable(true);
+
+            GradientDrawable swatch = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{HEADER_COLORS[i][0], HEADER_COLORS[i][1]});
+            swatch.setShape(GradientDrawable.OVAL);
+            View dot = new View(this);
+            dot.setBackground(swatch);
+            LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(32), dp(32));
+            dotLp.setMargins(0, 0, dp(14), 0);
+            row.addView(dot, dotLp);
+
+            TextView name = new TextView(this);
+            name.setText(HEADER_COLOR_NAMES[i]);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+            name.setTextColor(getResources().getColor(R.color.text_primary));
+            LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            row.addView(name, nameLp);
+
+            TextView mark = new TextView(this);
+            mark.setText(i == current ? getString(R.string.color_current) : "");
+            mark.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            mark.setTextColor(getResources().getColor(R.color.accent));
+            row.addView(mark);
+
+            final int chosen = i;
+            row.setOnClickListener(v -> {
+                BridgePrefs.setHeaderColorIndex(this, chosen);
+                applyHeaderColor();
+                dialog.dismiss();
+                refresh();
+            });
+            list.addView(row);
+        }
+        dialog.show();
+    }
+
+    private void showLogRetentionDialog() {
+        final int[] hours = {6, 24, 72, 168, 0};
+        CharSequence[] labels = {
+                getString(R.string.log_retention_6h),
+                getString(R.string.log_retention_24h),
+                getString(R.string.log_retention_3d),
+                getString(R.string.log_retention_7d),
+                getString(R.string.log_retention_forever),
+        };
+        int current = BridgePrefs.logRetentionHours(this);
+        int checked = 1;
+        for (int i = 0; i < hours.length; i++) if (hours[i] == current) checked = i;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.log_retention_dialog_title)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    BridgePrefs.setLogRetentionHours(this, hours[which]);
+                    SyncLog.prune(this);       // apply immediately, not only after 40 new lines
+                    d.dismiss();
+                    refresh();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    // ---------------------------------------------------------------------
+    // Navigation: water-flow indicator + synchronised full-page slides
+    // ---------------------------------------------------------------------
+
+    private static boolean isSubPage(int page) { return page >= PAGE_LOGS; }
 
     private void setupButtons() {
         startButton.setOnClickListener(v -> {
@@ -423,47 +681,82 @@ public class MainActivity extends AppCompatActivity {
                 startBandService();
             }
         });
-        findViewById(R.id.about_repo).setOnClickListener(v -> openRepository());
-        findViewById(R.id.section_metrics).setOnClickListener(v -> selectPage(PAGE_LOGS, true));
+        headerBack.setOnClickListener(v -> goBack());
+        TextView aboutLink = findViewById(R.id.about_link);
+        aboutLink.setPaintFlags(aboutLink.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
+        aboutLink.setOnClickListener(v -> openRepository());
         findViewById(R.id.btn_logs).setOnClickListener(v -> selectPage(PAGE_LOGS, true));
         findViewById(R.id.btn_log_clear).setOnClickListener(v -> confirmClearLogs());
+        findViewById(R.id.btn_donate_wechat).setOnClickListener(v -> donateWechat());
+        findViewById(R.id.btn_donate_alipay).setOnClickListener(v -> donateAlipay());
+        findViewById(R.id.btn_save_wechat).setOnClickListener(v ->
+                saveDonateQr("donate_wechat.png", getString(R.string.donate_wechat_title)));
+        findViewById(R.id.btn_save_alipay).setOnClickListener(v ->
+                saveDonateQr("donate_alipay.png", getString(R.string.donate_alipay_title)));
 
         tabHome.setOnClickListener(v -> selectPage(PAGE_HOME, true));
         tabConnect.setOnClickListener(v -> selectPage(PAGE_CONNECT, true));
         tabData.setOnClickListener(v -> selectPage(PAGE_DATA, true));
-        tabAbout.setOnClickListener(v -> selectPage(PAGE_ABOUT, true));
+        tabSettings.setOnClickListener(v -> selectPage(PAGE_SETTINGS, true));
 
         selectPage(PAGE_HOME, false);
     }
 
+    private void setupNavIndicator() {
+        bottomNav.post(() -> {
+            int inner = bottomNav.getWidth() - dp(10);
+            if (inner <= 0) return;
+            navTabWidth = inner / 4;
+            ViewGroup.LayoutParams lp = navIndicator.getLayoutParams();
+            lp.width = navTabWidth;
+            navIndicator.setLayoutParams(lp);
+            animateNavTo(currentPage, false);
+        });
+    }
+
+    private int mainTabFor(int page) {
+        if (!isSubPage(page)) return page;
+        return Math.max(PAGE_HOME, Math.min(PAGE_SETTINGS, lastMainPage));
+    }
+
+    private void animateNavTo(int page, boolean animate) {
+        if (navTabWidth <= 0) return;
+        float x = (float) mainTabFor(page) * navTabWidth;
+        navIndicator.animate().cancel();
+        if (animate) {
+            navIndicator.animate().translationX(x).setDuration(480)
+                    .setInterpolator(FLOW).start();
+        } else {
+            navIndicator.setTranslationX(x);
+        }
+    }
+
     /**
-     * Directional page transition: going right slides the old page left and the new one
-     * in from the right; going left does the mirror. Sub-pages keep track of their parent
-     * tab so the predictive-back gesture can return there.
+     * Continuous flow: the old page slides fully off to one side (no fade / flash), the
+     * new content is swapped in and slides in from the opposite side on the same rhythm
+     * as the nav indicator. Secondary pages keep their parent tab highlighted.
      */
     private void selectPage(int page, boolean animate) {
         if (page < PAGE_HOME || page > PAGE_ROOT) return;
-        if ((page == PAGE_LOGS || page == PAGE_ROOT) && currentPage <= PAGE_ABOUT) {
-            lastMainPage = currentPage;
-        }
+        if (isSubPage(page) && !isSubPage(currentPage)) lastMainPage = currentPage;
         if (!animate || page == currentPage) {
             applyPage(page);
+            animateNavTo(page, false);
             return;
         }
         int dir = page > currentPage ? 1 : -1;
-        float offset = Math.max(dp(120), rootScroll.getWidth() * 0.28f);
+        float w = rootScroll.getWidth() > 0
+                ? rootScroll.getWidth() : getResources().getDisplayMetrics().widthPixels;
         pages.animate().cancel();
-        pages.animate()
-                .translationX(-dir * offset)
-                .alpha(0f)
-                .setDuration(130)
+        pages.animate().translationX(-dir * w).setDuration(200)
+                .setInterpolator(FLOW)
                 .withEndAction(() -> {
                     applyPage(page);
-                    pages.setTranslationX(dir * offset);
-                    pages.setAlpha(0f);
-                    pages.animate().translationX(0f).alpha(1f).setDuration(210).start();
-                })
-                .start();
+                    pages.setTranslationX(dir * w);
+                    pages.animate().translationX(0f).setDuration(280)
+                            .setInterpolator(FLOW).start();
+                }).start();
+        animateNavTo(page, true);
     }
 
     private void applyPage(int page) {
@@ -471,36 +764,36 @@ public class MainActivity extends AppCompatActivity {
         boolean home = page == PAGE_HOME;
         boolean connect = page == PAGE_CONNECT;
         sectionStatus.setVisibility(home ? View.VISIBLE : View.GONE);
-        sectionGuide.setVisibility(home ? View.VISIBLE : View.GONE);
         sectionControls.setVisibility(connect ? View.VISIBLE : View.GONE);
         sectionAlarm.setVisibility(connect ? View.VISIBLE : View.GONE);
         sectionLinked.setVisibility(connect ? View.VISIBLE : View.GONE);
         sectionHealth.setVisibility(connect ? View.VISIBLE : View.GONE);
         sectionDiag.setVisibility(page == PAGE_DATA ? View.VISIBLE : View.GONE);
-        sectionAbout.setVisibility(page == PAGE_ABOUT ? View.VISIBLE : View.GONE);
+        sectionSettings.setVisibility(page == PAGE_SETTINGS ? View.VISIBLE : View.GONE);
         sectionLogs.setVisibility(page == PAGE_LOGS ? View.VISIBLE : View.GONE);
+        sectionGuide.setVisibility(page == PAGE_GUIDE ? View.VISIBLE : View.GONE);
+        sectionAbout.setVisibility(page == PAGE_ABOUT ? View.VISIBLE : View.GONE);
+        sectionDonate.setVisibility(page == PAGE_DONATE ? View.VISIBLE : View.GONE);
         sectionRoot.setVisibility(page == PAGE_ROOT ? View.VISIBLE : View.GONE);
 
         headerTitle.setText(switch (page) {
             case PAGE_CONNECT -> R.string.header_connect;
             case PAGE_DATA -> R.string.header_data;
+            case PAGE_SETTINGS -> R.string.header_settings;
+            case PAGE_GUIDE -> R.string.header_guide;
             case PAGE_ABOUT -> R.string.header_about;
+            case PAGE_DONATE -> R.string.header_donate;
             case PAGE_LOGS -> R.string.header_logs;
             case PAGE_ROOT -> R.string.header_root;
             default -> R.string.header_home;
         });
-        headerSubtitle.setText(switch (page) {
-            case PAGE_CONNECT -> R.string.header_connect_sub;
-            case PAGE_DATA -> R.string.header_data_sub;
-            case PAGE_ABOUT -> R.string.header_about_sub;
-            case PAGE_LOGS -> R.string.header_logs_sub;
-            case PAGE_ROOT -> R.string.header_root_sub;
-            default -> R.string.header_home_sub;
-        });
-        applyTab(tabHome, page == PAGE_HOME);
-        applyTab(tabConnect, page == PAGE_CONNECT);
-        applyTab(tabData, page == PAGE_DATA);
-        applyTab(tabAbout, page == PAGE_ABOUT);
+        headerBack.setVisibility(isSubPage(page) ? View.VISIBLE : View.GONE);
+
+        int selected = mainTabFor(page);
+        applyTab(tabHome, selected == PAGE_HOME);
+        applyTab(tabConnect, selected == PAGE_CONNECT);
+        applyTab(tabData, selected == PAGE_DATA);
+        applyTab(tabSettings, selected == PAGE_SETTINGS);
 
         rootScroll.scrollTo(0, 0);
         collapseProgress = -1f;          // force a fresh collapse measurement
@@ -511,8 +804,8 @@ public class MainActivity extends AppCompatActivity {
         if (page == PAGE_ROOT) updateRootStatus();
     }
 
+    /** The sliding pill owns selection; labels only change colour / weight. */
     private void applyTab(View tab, boolean selected) {
-        tab.setBackgroundResource(selected ? R.drawable.nav_pill : 0);
         if (tab instanceof ViewGroup && ((ViewGroup) tab).getChildCount() > 0) {
             View child = ((ViewGroup) tab).getChildAt(0);
             if (child instanceof TextView) {
@@ -535,21 +828,15 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
-    /**
-     * Text shrinks from 34sp to 20sp, then holds. The blue block narrows by a fixed
-     * 12dp on each side and loses 14dp of bottom padding over the same range, then holds.
-     */
     private void applyHeaderCollapse(int scrollY) {
         float p = Math.min(1f, Math.max(0f, scrollY / (float) dp(130)));
         if (collapseProgress >= 0f && Math.abs(p - collapseProgress) < 0.004f) return;
         collapseProgress = p;
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f - 14f * p);
-        headerSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f - 3f * p);
-        headerTagline.setScaleX(1f - 0.14f * p);
-        headerTagline.setScaleY(1f - 0.14f * p);
-        headerTagline.setAlpha(1f - 0.35f * p);
         headerView.setPadding(headerSidePadding(), headerTopPadding,
                 headerSidePadding(), headerBottomPadding());
+        applyHeaderMargins(p);
+        updateSystemBarIcons(p);
     }
 
     private void hideNav() {
@@ -577,14 +864,14 @@ public class MainActivity extends AppCompatActivity {
                         if (e1 == null || e2 == null) return false;
                         float dx = e2.getX() - e1.getX();
                         float dy = e2.getY() - e1.getY();
-                        if (Math.abs(dx) < dp(80) || Math.abs(dx) < Math.abs(dy) * 1.3f) return false;
-                        if (currentPage == PAGE_LOGS || currentPage == PAGE_ROOT) {
-                            if (dx > 0) { selectPage(lastMainPage, true); return true; }
+                        if (Math.abs(dx) < dp(60) || Math.abs(dx) < Math.abs(dy) * 1.1f) return false;
+                        if (isSubPage(currentPage)) {
+                            if (dx > 0) { goBack(); return true; }
                             return false;
                         }
                         int target = dx < 0
-                                ? (currentPage < PAGE_ABOUT ? currentPage + 1 : PAGE_HOME)
-                                : (currentPage > PAGE_HOME ? currentPage - 1 : PAGE_ABOUT);
+                                ? (currentPage < PAGE_SETTINGS ? currentPage + 1 : PAGE_HOME)
+                                : (currentPage > PAGE_HOME ? currentPage - 1 : PAGE_SETTINGS);
                         if (target == currentPage) return false;
                         selectPage(target, true);
                         return true;
@@ -597,20 +884,33 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    private void goBack() {
+        if (isSubPage(currentPage)) selectPage(lastMainPage, true);
+        else if (currentPage != PAGE_HOME) selectPage(PAGE_HOME, true);
+        else {
+            setBackDispatcherEnabled(false);
+            getOnBackPressedDispatcher().onBackPressed();
+        }
+    }
+
+    private OnBackPressedCallback backCallback;
+    private void setBackDispatcherEnabled(boolean enabled) {
+        if (backCallback != null) backCallback.setEnabled(enabled);
+    }
+
     /** Android 13+ predictive back: sub-page -> parent tab, other tabs -> home, home -> exit. */
     private void setupPredictiveBack() {
-        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+        backCallback = new OnBackPressedCallback(true) {
             @Override public void handleOnBackPressed() {
-                if (currentPage == PAGE_LOGS || currentPage == PAGE_ROOT) {
-                    selectPage(lastMainPage, true);
-                } else if (currentPage != PAGE_HOME) {
-                    selectPage(PAGE_HOME, true);
-                } else {
+                if (isSubPage(currentPage)) selectPage(lastMainPage, true);
+                else if (currentPage != PAGE_HOME) selectPage(PAGE_HOME, true);
+                else {
                     setEnabled(false);
                     getOnBackPressedDispatcher().onBackPressed();
                 }
             }
-        });
+        };
+        getOnBackPressedDispatcher().addCallback(this, backCallback);
     }
 
     // ---------------------------------------------------------------------
@@ -670,6 +970,122 @@ public class MainActivity extends AppCompatActivity {
                     Toast.makeText(this, R.string.logs_cleared, Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    // ---------------------------------------------------------------------
+    // Donations: direct payment intents + offline QR fallback
+    // ---------------------------------------------------------------------
+
+    private boolean launch(Intent intent) {
+        if (intent == null) return false;
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try { startActivity(intent); return true; }
+        catch (Throwable ignored) { return false; }
+    }
+
+    private Intent wechatScanIntent() {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setComponent(new ComponentName("com.tencent.mm", "com.tencent.mm.ui.LauncherUI"));
+        intent.putExtra("LauncherUI.From.Scaner.Shortcut", true);
+        intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        return intent;
+    }
+
+    private void donateWechat() {
+        // Best effort: a few WeChat builds / ROM scanners still handle the native f2f code.
+        if (launch(new Intent(Intent.ACTION_VIEW, Uri.parse(WECHAT_PAY_URL)))) return;
+        // WeChat officially blocks third-party apps from opening the cashier for a personal
+        // collection code, so save the QR and jump straight into 扫一扫 (one tap to album).
+        boolean saved = saveDonateQrSilent("donate_wechat.png",
+                getString(R.string.donate_wechat_title));
+        if (launch(wechatScanIntent())) {
+            Toast.makeText(this, saved
+                    ? R.string.donate_wechat_saved_scan : R.string.donate_wechat_scan,
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        Intent main = getPackageManager().getLaunchIntentForPackage("com.tencent.mm");
+        if (launch(main)) {
+            Toast.makeText(this, R.string.donate_wechat_scan, Toast.LENGTH_LONG).show();
+            return;
+        }
+        showQrDialog(R.drawable.donate_wechat, R.string.donate_wechat_title,
+                "donate_wechat.png");
+    }
+
+    private void donateAlipay() {
+        // Documented Alipay cashier jump: saId 10000007 + the qr.alipay.com code.
+        String encoded = Uri.encode(ALIPAY_PAY_URL);
+        if (launch(new Intent(Intent.ACTION_VIEW, Uri.parse(
+                "alipays://platformapi/startapp?saId=10000007&qrcode=" + encoded)))) return;
+        Intent inApp = new Intent(Intent.ACTION_VIEW, Uri.parse(ALIPAY_PAY_URL));
+        inApp.setPackage("com.eg.android.AlipayGphone");
+        if (launch(inApp)) return;
+        if (launch(new Intent(Intent.ACTION_VIEW, Uri.parse(ALIPAY_PAY_URL)))) return;
+        if (launch(new Intent(Intent.ACTION_VIEW,
+                Uri.parse("alipayqr://platformapi/startapp?saId=10000007")))) {
+            Toast.makeText(this, R.string.donate_alipay_fallback, Toast.LENGTH_LONG).show();
+            return;
+        }
+        saveDonateQrSilent("donate_alipay.png", getString(R.string.donate_alipay_title));
+        Intent main = getPackageManager().getLaunchIntentForPackage("com.eg.android.AlipayGphone");
+        if (launch(main)) {
+            Toast.makeText(this, R.string.donate_alipay_fallback, Toast.LENGTH_LONG).show();
+            return;
+        }
+        showQrDialog(R.drawable.donate_alipay, R.string.donate_alipay_title,
+                "donate_alipay.png");
+    }
+
+    private void saveDonateQr(String asset, String title) {
+        boolean ok = saveDonateQrSilent(asset, title);
+        Toast.makeText(this, ok ? R.string.donate_saved : R.string.donate_save_failed,
+                Toast.LENGTH_SHORT).show();
+    }
+
+    /** Insert the bundled QR into the public gallery so 扫一扫 → 相册 can pick it. */
+    private boolean saveDonateQrSilent(String asset, String title) {
+        try {
+            Bitmap bitmap = BitmapFactory.decodeStream(getAssets().open(asset));
+            if (bitmap == null) return false;
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Images.Media.DISPLAY_NAME, title + ".png");
+            values.put(MediaStore.Images.Media.MIME_TYPE, "image/png");
+            values.put(MediaStore.Images.Media.TITLE, title);
+            if (Build.VERSION.SDK_INT >= 29) {
+                values.put(MediaStore.Images.Media.RELATIVE_PATH,
+                        Environment.DIRECTORY_PICTURES + "/O2O");
+                values.put(MediaStore.Images.Media.IS_PENDING, 0);
+            }
+            Uri uri = getContentResolver().insert(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) return false;
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                if (out == null) return false;
+                return bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+            }
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void showQrDialog(int imageRes, int titleRes, String asset) {
+        ImageView image = new ImageView(this);
+        image.setImageResource(imageRes);
+        image.setAdjustViewBounds(true);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setPadding(dp(12), dp(12), dp(12), dp(12));
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(dp(260), dp(260));
+        lp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+        image.setLayoutParams(lp);
+        new AlertDialog.Builder(this)
+                .setTitle(titleRes)
+                .setView(image)
+                .setMessage(R.string.donate_qr_dialog_msg)
+                .setPositiveButton(android.R.string.ok, null)
+                .setNegativeButton(R.string.donate_save,
+                        (d, w) -> saveDonateQr(asset, getString(titleRes)))
                 .show();
     }
 
@@ -761,7 +1177,7 @@ public class MainActivity extends AppCompatActivity {
     private void openRepository() {
         try {
             startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://github.com/lynnhou/HuaweiBandOPlusBridge")));
+                    Uri.parse(getString(R.string.about_repo_url))));
         } catch (Throwable ignored) {
             Toast.makeText(this, R.string.about_repo, Toast.LENGTH_LONG).show();
         }

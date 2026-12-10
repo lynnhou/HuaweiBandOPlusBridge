@@ -23,6 +23,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Band's "find phone" button rings and vibrates the handset. -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only needed to save the bundled donation QR into the gallery on Android 9 and below. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        android:maxSdkVersion="28" />
     <!-- Optional sleep linkage: only usable after the user grants Do Not Disturb access. -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Built-in Open-Meteo forecast fills the band's multi-day / hourly pages when the
@@ -36,6 +39,9 @@
         <package android:name="com.heytap.mydevices" />
         <package android:name="com.coloros.alarmclock" />
         <package android:name="com.android.systemui" />
+        <!-- Donation deep links / scanner shortcuts. -->
+        <package android:name="com.tencent.mm" />
+        <package android:name="com.eg.android.AlipayGphone" />
     </queries>
 
     <application

@@ -122,6 +122,11 @@ public final class BridgePrefs {
                     + " 条（重复 " + duplicates + "，失败 " + failed + "）· 样本 " + samples
                     + " 格 · 睡眠 " + nights + " 晚 · 待写入 " + pending);
         }
+        // Data was really accepted by OPPO Health: keep only the recent trace so the
+        // log stays useful for debugging a current problem without hoarding history.
+        if (written > 0 && logAutoTrim(context)) {
+            SyncLog.trimToRecent(context, 30 * 60_000L);
+        }
     }
 
     /** Number of workout sessions recognised in the most recent sync round. */
@@ -261,4 +266,40 @@ public final class BridgePrefs {
     public static String error(Context context) { return prefs(context).getString("error", ""); }
     public static String headline(Context context) { return prefs(context).getString("headline", ""); }
     public static long metricsAt(Context context) { return prefs(context).getLong("metricsAt", 0); }
+
+    /* ── 1.3.0: 外观与本机日志设置 ─────────────────────────────────────── */
+
+    /** 0 = 跟随系统，1 = 亮色，2 = 暗色。默认跟随手机。 */
+    public static void setThemeMode(Context context, int mode) {
+        prefs(context).edit().putInt("themeMode", mode).apply();
+    }
+    public static int themeMode(Context context) { return prefs(context).getInt("themeMode", 0); }
+
+    /** 顶部底色方案索引（见 MainActivity.HEADER_COLORS）。默认 0 = 经典蓝。 */
+    public static void setHeaderColorIndex(Context context, int index) {
+        prefs(context).edit().putInt("headerColorIndex", index).apply();
+    }
+    public static int headerColorIndex(Context context) {
+        return prefs(context).getInt("headerColorIndex", 0);
+    }
+
+    /** 日志保留时长（小时）；0 = 永久保留。默认 24 小时。 */
+    public static void setLogRetentionHours(Context context, int hours) {
+        prefs(context).edit().putInt("logRetentionHours", hours).apply();
+    }
+    public static int logRetentionHours(Context context) {
+        return prefs(context).getInt("logRetentionHours", 24);
+    }
+    public static long logRetentionMs(Context context) {
+        int h = logRetentionHours(context);
+        return h <= 0 ? Long.MAX_VALUE : h * 3_600_000L;
+    }
+
+    /** 确认数据已写入 OPPO 健康后，只保留最近 30 分钟日志。默认开启。 */
+    public static void setLogAutoTrim(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("logAutoTrim", enabled).apply();
+    }
+    public static boolean logAutoTrim(Context context) {
+        return prefs(context).getBoolean("logAutoTrim", true);
+    }
 }

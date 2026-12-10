@@ -1,267 +1,117 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  1.2.0 layout.
-  - The blue header is PINNED outside the ScrollView so it can collapse (title shrinks,
-    block narrows slightly, then stays fixed) while content slides underneath.
-  - One ScrollView hosts every "page"; sections are swapped with a directional slide.
-  - The floating liquid-glass nav hides on scroll-down and returns on scroll-up.
-  - Capabilities are ColorOS settings rows (real SwitchCompat), inflated at runtime.
+  1.3.0 layout.
+  - Root is a FrameLayout: the bottom nav is a TRUE overlay (layout_gravity=bottom),
+    so hiding it never leaves a reserved blank strip at the bottom of the screen.
+  - The pinned header only carries the big title (no badge, no subtitle) plus a back
+    arrow that appears on every secondary page. On scroll the blue block itself loses
+    about one third of its width via animated horizontal margins.
+  - Four main tabs (概览 / 连接 / 诊断 / 设置) with a sliding "water-flow" indicator;
+    secondary pages: 日志 / 使用说明 / 关于 / 打赏 / Root 增强.
+  - All pages share the same narrow 12dp side padding; the home dashboard is no longer
+    inset more than the other pages.
 -->
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:background="@color/bg">
 
-    <!-- ===== Pinned collapsing header (square bottom edge) ===== -->
+    <!-- ===== Main column: pinned header + scrolling pages ===== -->
     <LinearLayout
-        android:id="@+id/header_view"
+        android:id="@+id/main_column"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:background="@drawable/header_bg"
-        android:paddingStart="22dp"
-        android:paddingEnd="22dp"
-        android:paddingTop="24dp"
-        android:paddingBottom="24dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
+        <!-- Pinned collapsing header (square bottom edge, no badge / subtitle) -->
         <LinearLayout
+            android:id="@+id/header_view"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:gravity="center_vertical">
-
-            <TextView
-                android:id="@+id/header_title"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="@string/header_home"
-                android:textSize="34sp"
-                android:textStyle="bold"
-                android:letterSpacing="0.02"
-                android:textColor="#FFFFFFFF"
-                android:singleLine="true"
-                android:ellipsize="end"
-                android:includeFontPadding="false" />
-
-            <TextView
-                android:id="@+id/header_tagline"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/chip_header"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                android:paddingTop="5dp"
-                android:paddingBottom="5dp"
-                android:text="@string/header_tagline"
-                android:textSize="11sp"
-                android:textColor="#FFFFFFFF"
-                android:singleLine="true" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/header_subtitle"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="@string/header_home_sub"
-            android:textSize="14sp"
-            android:textColor="#D9FFFFFF"
-            android:singleLine="true"
-            android:ellipsize="end"
-            android:includeFontPadding="false" />
-    </LinearLayout>
-
-    <!-- ===== Page area ===== -->
-    <FrameLayout
-        android:id="@+id/page_frame"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-
-        <ScrollView
-            android:id="@+id/root_scroll"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:fillViewport="true"
-            android:clipToPadding="false"
-            android:background="@color/bg"
-            android:overScrollMode="never">
+            android:orientation="vertical"
+            android:background="@drawable/header_bg"
+            android:paddingStart="22dp"
+            android:paddingEnd="22dp"
+            android:paddingTop="24dp"
+            android:paddingBottom="24dp">
 
             <LinearLayout
-                android:id="@+id/content_root"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:orientation="horizontal"
+                android:gravity="center_vertical">
+
+                <ImageView
+                    android:id="@+id/header_back"
+                    android:layout_width="30dp"
+                    android:layout_height="30dp"
+                    android:layout_marginEnd="10dp"
+                    android:padding="3dp"
+                    android:src="@drawable/ic_back"
+                    android:contentDescription="@string/back"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:background="?android:attr/selectableItemBackgroundBorderless"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/header_title"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/header_home"
+                    android:textSize="34sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.02"
+                    android:textColor="#FFFFFFFF"
+                    android:singleLine="true"
+                    android:ellipsize="end"
+                    android:includeFontPadding="false" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Page area (the floating nav overlays the bottom of this FrameLayout) -->
+        <FrameLayout
+            android:id="@+id/page_frame"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <ScrollView
+                android:id="@+id/root_scroll"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:fillViewport="true"
+                android:clipToPadding="false"
+                android:background="@color/bg"
+                android:overScrollMode="never">
 
                 <LinearLayout
-                    android:id="@+id/pages"
+                    android:id="@+id/content_root"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:paddingStart="16dp"
-                    android:paddingEnd="16dp"
-                    android:paddingTop="16dp"
-                    android:paddingBottom="32dp">
+                    android:orientation="vertical">
 
-                    <!-- ============ HOME: status dashboard ============ -->
                     <LinearLayout
-                        android:id="@+id/section_status"
+                        android:id="@+id/pages"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:background="@drawable/status_bg"
-                        android:padding="18dp"
-                        android:layout_marginBottom="14dp">
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:paddingTop="16dp"
+                        android:paddingBottom="112dp">
 
+                        <!-- ============ HOME: status dashboard ============ -->
                         <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical">
-                            <TextView
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="@string/section_status"
-                                android:textSize="13sp"
-                                android:textStyle="bold"
-                                android:textColor="@color/text_secondary" />
-                            <TextView
-                                android:id="@+id/status_chip"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@drawable/chip_off"
-                                android:paddingStart="11dp"
-                                android:paddingEnd="11dp"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp"
-                                android:text="@string/status_stopped"
-                                android:textSize="11sp"
-                                android:textStyle="bold"
-                                android:textColor="@color/text_secondary" />
-                        </LinearLayout>
-
-                        <TextView
-                            android:id="@+id/status_headline"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="12dp"
-                            android:text="@string/status_initial"
-                            android:textSize="18sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_primary"
-                            android:maxLines="2"
-                            android:ellipsize="end"
-                            android:lineSpacingExtra="2dp" />
-
-                        <!-- Device row -->
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="14dp"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical"
-                            android:background="@drawable/metric_bg"
-                            android:padding="12dp">
-                            <FrameLayout
-                                android:layout_width="38dp"
-                                android:layout_height="38dp"
-                                android:background="@drawable/icon_bg">
-                                <ImageView
-                                    android:layout_width="22dp"
-                                    android:layout_height="22dp"
-                                    android:layout_gravity="center"
-                                    android:src="@drawable/ic_device_main"
-                                    android:contentDescription="@string/label_device" />
-                            </FrameLayout>
-                            <LinearLayout
-                                android:layout_width="0dp"
-                                android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:layout_marginStart="12dp"
-                                android:orientation="vertical">
-                                <TextView
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:text="@string/label_device"
-                                    android:textSize="11sp"
-                                    android:textColor="@color/text_secondary" />
-                                <TextView
-                                    android:id="@+id/device_name"
-                                    android:layout_width="wrap_content"
-                                    android:layout_height="wrap_content"
-                                    android:layout_marginTop="2dp"
-                                    android:text="@string/status_initial"
-                                    android:textSize="15sp"
-                                    android:textStyle="bold"
-                                    android:textColor="@color/text_primary"
-                                    android:singleLine="true"
-                                    android:ellipsize="end" />
-                            </LinearLayout>
-                            <TextView
-                                android:id="@+id/device_badge"
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:background="@drawable/chip_ok"
-                                android:paddingStart="10dp"
-                                android:paddingEnd="10dp"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp"
-                                android:text="@string/device_badge_band"
-                                android:textSize="11sp"
-                                android:textStyle="bold"
-                                android:textColor="@color/ok" />
-                        </LinearLayout>
-
-                        <!-- Bridge id row -->
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="vertical"
-                            android:background="@drawable/metric_bg"
-                            android:padding="12dp">
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:text="@string/label_bridge_id"
-                                android:textSize="11sp"
-                                android:textColor="@color/text_secondary" />
-                            <TextView
-                                android:id="@+id/bridge_id"
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="3dp"
-                                android:text="@string/status_initial"
-                                android:textSize="12sp"
-                                android:typeface="monospace"
-                                android:textColor="@color/text_primary"
-                                android:singleLine="true"
-                                android:ellipsize="middle" />
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginTop="3dp"
-                                android:text="@string/label_bridge_id_hint"
-                                android:textSize="10sp"
-                                android:textColor="@color/text_tertiary" />
-                        </LinearLayout>
-
-                        <!-- Sync overview: click anywhere here to open the full timeline log -->
-                        <LinearLayout
-                            android:id="@+id/section_metrics"
+                            android:id="@+id/section_status"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:background="@drawable/card_bg"
+                            android:background="@drawable/status_bg"
                             android:padding="14dp"
-                            android:layout_marginTop="12dp">
+                            android:layout_marginBottom="14dp">
 
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -272,688 +122,1063 @@
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:text="@string/label_metrics"
-                                    android:textSize="12sp"
+                                    android:text="@string/section_status"
+                                    android:textSize="13sp"
                                     android:textStyle="bold"
                                     android:textColor="@color/text_secondary" />
                                 <TextView
+                                    android:id="@+id/status_chip"
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
-                                    android:text="@string/metrics_open_log"
+                                    android:background="@drawable/chip_off"
+                                    android:paddingStart="11dp"
+                                    android:paddingEnd="11dp"
+                                    android:paddingTop="4dp"
+                                    android:paddingBottom="4dp"
+                                    android:text="@string/status_stopped"
                                     android:textSize="11sp"
                                     android:textStyle="bold"
-                                    android:textColor="@color/accent" />
+                                    android:textColor="@color/text_secondary" />
                             </LinearLayout>
 
                             <TextView
+                                android:id="@+id/status_headline"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:text="@string/status_initial"
+                                android:textSize="18sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_primary"
+                                android:maxLines="2"
+                                android:ellipsize="end"
+                                android:lineSpacingExtra="2dp" />
+
+                            <!-- Device row -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="14dp"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:background="@drawable/metric_bg"
+                                android:padding="10dp">
+                                <FrameLayout
+                                    android:layout_width="38dp"
+                                    android:layout_height="38dp"
+                                    android:background="@drawable/icon_bg">
+                                    <ImageView
+                                        android:layout_width="22dp"
+                                        android:layout_height="22dp"
+                                        android:layout_gravity="center"
+                                        android:src="@drawable/ic_device_main"
+                                        android:contentDescription="@string/label_device" />
+                                </FrameLayout>
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:layout_marginStart="12dp"
+                                    android:orientation="vertical">
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/label_device"
+                                        android:textSize="11sp"
+                                        android:textColor="@color/text_secondary" />
+                                    <TextView
+                                        android:id="@+id/device_name"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="2dp"
+                                        android:text="@string/status_initial"
+                                        android:textSize="15sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/text_primary"
+                                        android:singleLine="true"
+                                        android:ellipsize="end" />
+                                </LinearLayout>
+                                <TextView
+                                    android:id="@+id/device_badge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:background="@drawable/chip_ok"
+                                    android:paddingStart="10dp"
+                                    android:paddingEnd="10dp"
+                                    android:paddingTop="4dp"
+                                    android:paddingBottom="4dp"
+                                    android:text="@string/device_badge_band"
+                                    android:textSize="11sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/ok" />
+                            </LinearLayout>
+
+                            <!-- Bridge id row -->
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:orientation="vertical"
+                                android:background="@drawable/metric_bg"
+                                android:padding="10dp">
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/label_bridge_id"
+                                    android:textSize="11sp"
+                                    android:textColor="@color/text_secondary" />
+                                <TextView
+                                    android:id="@+id/bridge_id"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="3dp"
+                                    android:text="@string/status_initial"
+                                    android:textSize="12sp"
+                                    android:typeface="monospace"
+                                    android:textColor="@color/text_primary"
+                                    android:singleLine="true"
+                                    android:ellipsize="middle" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="3dp"
+                                    android:text="@string/label_bridge_id_hint"
+                                    android:textSize="10sp"
+                                    android:textColor="@color/text_tertiary" />
+                            </LinearLayout>
+
+                            <!-- Sync overview: NOT clickable. Exactly one "view full log" entry. -->
+                            <LinearLayout
+                                android:id="@+id/section_metrics"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical"
+                                android:background="@drawable/card_bg"
+                                android:padding="12dp"
+                                android:layout_marginTop="12dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical">
+                                    <TextView
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="@string/label_metrics"
+                                        android:textSize="12sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/text_secondary" />
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="@string/metrics_local_badge"
+                                        android:textSize="11sp"
+                                        android:textColor="@color/text_tertiary" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="2dp"
+                                    android:layout_marginBottom="8dp"
+                                    android:text="@string/metric_types_hint"
+                                    android:textSize="10sp"
+                                    android:textColor="@color/text_tertiary" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal">
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:orientation="horizontal"
+                                        android:gravity="center_vertical"
+                                        android:background="@drawable/metric_bg"
+                                        android:padding="10dp"
+                                        android:layout_marginEnd="5dp">
+                                        <FrameLayout
+                                            android:layout_width="32dp"
+                                            android:layout_height="32dp"
+                                            android:background="@drawable/icon_bg_ok">
+                                            <ImageView
+                                                android:layout_width="19dp"
+                                                android:layout_height="19dp"
+                                                android:layout_gravity="center"
+                                                android:src="@drawable/ic_pulse"
+                                                android:contentDescription="@string/metric_samples" />
+                                        </FrameLayout>
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:layout_marginStart="8dp"
+                                            android:orientation="vertical">
+                                            <TextView
+                                                android:id="@+id/metric_samples"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="0"
+                                                android:textSize="19sp"
+                                                android:textStyle="bold"
+                                                android:textColor="@color/text_primary"
+                                                android:includeFontPadding="false" />
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="@string/metric_samples"
+                                                android:textSize="10sp"
+                                                android:textColor="@color/text_secondary" />
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:layout_marginTop="1dp"
+                                                android:singleLine="true"
+                                                android:ellipsize="end"
+                                                android:text="@string/metric_samples_types"
+                                                android:textSize="9sp"
+                                                android:textColor="@color/text_tertiary" />
+                                        </LinearLayout>
+                                    </LinearLayout>
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:orientation="horizontal"
+                                        android:gravity="center_vertical"
+                                        android:background="@drawable/metric_bg"
+                                        android:padding="10dp"
+                                        android:layout_marginStart="5dp">
+                                        <FrameLayout
+                                            android:layout_width="32dp"
+                                            android:layout_height="32dp"
+                                            android:background="@drawable/icon_bg">
+                                            <ImageView
+                                                android:layout_width="19dp"
+                                                android:layout_height="19dp"
+                                                android:layout_gravity="center"
+                                                android:src="@drawable/ic_moon"
+                                                android:contentDescription="@string/metric_nights" />
+                                        </FrameLayout>
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:layout_marginStart="8dp"
+                                            android:orientation="vertical">
+                                            <TextView
+                                                android:id="@+id/metric_nights"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="0"
+                                                android:textSize="19sp"
+                                                android:textStyle="bold"
+                                                android:textColor="@color/text_primary"
+                                                android:includeFontPadding="false" />
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="@string/metric_nights"
+                                                android:textSize="10sp"
+                                                android:textColor="@color/text_secondary" />
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:layout_marginTop="1dp"
+                                                android:singleLine="true"
+                                                android:ellipsize="end"
+                                                android:text="@string/metric_nights_types"
+                                                android:textSize="9sp"
+                                                android:textColor="@color/text_tertiary" />
+                                        </LinearLayout>
+                                    </LinearLayout>
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:layout_marginTop="10dp">
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:orientation="horizontal"
+                                        android:gravity="center_vertical"
+                                        android:background="@drawable/metric_bg"
+                                        android:padding="10dp"
+                                        android:layout_marginEnd="5dp">
+                                        <FrameLayout
+                                            android:layout_width="32dp"
+                                            android:layout_height="32dp"
+                                            android:background="@drawable/icon_bg_warn">
+                                            <ImageView
+                                                android:layout_width="19dp"
+                                                android:layout_height="19dp"
+                                                android:layout_gravity="center"
+                                                android:src="@drawable/ic_queue"
+                                                android:contentDescription="@string/metric_pending" />
+                                        </FrameLayout>
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:layout_marginStart="8dp"
+                                            android:orientation="vertical">
+                                            <TextView
+                                                android:id="@+id/metric_pending"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="0"
+                                                android:textSize="19sp"
+                                                android:textStyle="bold"
+                                                android:textColor="@color/text_primary"
+                                                android:includeFontPadding="false" />
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="@string/metric_pending"
+                                                android:textSize="10sp"
+                                                android:textColor="@color/text_secondary" />
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:layout_marginTop="1dp"
+                                                android:singleLine="true"
+                                                android:ellipsize="end"
+                                                android:text="@string/metric_pending_types"
+                                                android:textSize="9sp"
+                                                android:textColor="@color/text_tertiary" />
+                                        </LinearLayout>
+                                    </LinearLayout>
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:orientation="horizontal"
+                                        android:gravity="center_vertical"
+                                        android:background="@drawable/metric_bg"
+                                        android:padding="10dp"
+                                        android:layout_marginStart="5dp">
+                                        <FrameLayout
+                                            android:layout_width="32dp"
+                                            android:layout_height="32dp"
+                                            android:background="@drawable/icon_bg_ok">
+                                            <ImageView
+                                                android:layout_width="19dp"
+                                                android:layout_height="19dp"
+                                                android:layout_gravity="center"
+                                                android:src="@drawable/ic_clock"
+                                                android:contentDescription="@string/metric_last" />
+                                        </FrameLayout>
+                                        <LinearLayout
+                                            android:layout_width="0dp"
+                                            android:layout_height="wrap_content"
+                                            android:layout_weight="1"
+                                            android:layout_marginStart="8dp"
+                                            android:orientation="vertical">
+                                            <TextView
+                                                android:id="@+id/metric_last"
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="—"
+                                                android:textSize="19sp"
+                                                android:textStyle="bold"
+                                                android:textColor="@color/text_primary"
+                                                android:includeFontPadding="false" />
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:text="@string/metric_last"
+                                                android:textSize="10sp"
+                                                android:textColor="@color/text_secondary" />
+                                            <TextView
+                                                android:layout_width="wrap_content"
+                                                android:layout_height="wrap_content"
+                                                android:layout_marginTop="1dp"
+                                                android:singleLine="true"
+                                                android:ellipsize="end"
+                                                android:text="@string/metric_last_types"
+                                                android:textSize="9sp"
+                                                android:textColor="@color/text_tertiary" />
+                                        </LinearLayout>
+                                    </LinearLayout>
+                                </LinearLayout>
+
+                                <!-- The ONE entry into the full timeline log. -->
+                                <TextView
+                                    android:id="@+id/btn_logs"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="12dp"
+                                    android:padding="12dp"
+                                    android:background="@drawable/btn_secondary"
+                                    android:gravity="center_vertical"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="@string/metrics_open_log"
+                                    android:textSize="12sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/accent"
+                                    android:drawableEnd="@drawable/ic_arrow" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- ============ CONNECT: connection control ============ -->
+                        <LinearLayout
+                            android:id="@+id/section_controls"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
+                            android:padding="14dp"
+                            android:layout_marginBottom="14dp"
+                            android:visibility="gone">
+                            <TextView
                                 android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="2dp"
-                                android:layout_marginBottom="8dp"
-                                android:text="@string/metric_types_hint"
+                                android:layout_marginBottom="12dp"
+                                android:text="@string/section_connect"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:id="@+id/btn_start"
+                                android:layout_width="match_parent"
+                                android:layout_height="50dp"
+                                android:gravity="center"
+                                android:background="@drawable/btn_primary"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:text="@string/btn_start"
+                                android:textSize="15sp"
+                                android:textStyle="bold"
+                                android:textColor="#FFFFFFFF" />
+                            <LinearLayout
+                                android:id="@+id/rows_connect"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:orientation="vertical" />
+                        </LinearLayout>
+
+                        <!-- ============ CONNECT: alarm interconnection ============ -->
+                        <LinearLayout
+                            android:id="@+id/section_alarm"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
+                            android:padding="14dp"
+                            android:layout_marginBottom="14dp"
+                            android:visibility="gone">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="6dp"
+                                android:text="@string/section_alarm"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:id="@+id/alarm_status"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="6dp"
+                                android:background="@drawable/metric_bg"
+                                android:padding="12dp"
+                                android:text="@string/diag_alarm_none"
+                                android:textSize="11sp"
+                                android:textColor="@color/text_secondary"
+                                android:lineSpacingExtra="2dp" />
+                            <LinearLayout
+                                android:id="@+id/rows_alarm"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
+                        </LinearLayout>
+
+                        <!-- ============ CONNECT: linked switches ============ -->
+                        <LinearLayout
+                            android:id="@+id/section_linked"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
+                            android:padding="14dp"
+                            android:layout_marginBottom="14dp"
+                            android:visibility="gone">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="6dp"
+                                android:text="@string/section_linked"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_secondary" />
+                            <LinearLayout
+                                android:id="@+id/rows_linked"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
+                        </LinearLayout>
+
+                        <!-- ============ CONNECT: software-side health switches ============ -->
+                        <LinearLayout
+                            android:id="@+id/section_health"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
+                            android:padding="14dp"
+                            android:layout_marginBottom="14dp"
+                            android:visibility="gone">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="4dp"
+                                android:text="@string/section_health"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="6dp"
+                                android:text="@string/section_health_hint"
                                 android:textSize="10sp"
+                                android:textColor="@color/text_tertiary"
+                                android:lineSpacingExtra="2dp" />
+                            <LinearLayout
+                                android:id="@+id/rows_health"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
+                        </LinearLayout>
+
+                        <!-- ============ DATA: diagnostics ============ -->
+                        <LinearLayout
+                            android:id="@+id/section_diag"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
+                            android:padding="14dp"
+                            android:layout_marginBottom="14dp"
+                            android:visibility="gone">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="6dp"
+                                android:text="@string/section_diag"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_secondary" />
+                            <LinearLayout
+                                android:id="@+id/diag_container"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
+                        </LinearLayout>
+
+                        <!-- ============ SETTINGS (main tab 4) ============ -->
+                        <LinearLayout
+                            android:id="@+id/section_settings"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
+                            android:padding="14dp"
+                            android:visibility="gone">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/section_settings"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:layout_marginBottom="6dp"
+                                android:text="@string/settings_hint"
+                                android:textSize="10sp"
+                                android:textColor="@color/text_tertiary"
+                                android:lineSpacingExtra="2dp" />
+                            <LinearLayout
+                                android:id="@+id/rows_settings"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
+                        </LinearLayout>
+
+                        <!-- ============ LOGS secondary page: timeline ============ -->
+                        <LinearLayout
+                            android:id="@+id/section_logs"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
+                            android:padding="14dp"
+                            android:visibility="gone">
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:layout_marginBottom="4dp">
+                                <TextView
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:text="@string/logs_title"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/text_secondary" />
+                                <TextView
+                                    android:id="@+id/btn_log_clear"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:paddingStart="10dp"
+                                    android:paddingEnd="10dp"
+                                    android:paddingTop="4dp"
+                                    android:paddingBottom="4dp"
+                                    android:background="@drawable/chip_off"
+                                    android:clickable="true"
+                                    android:focusable="true"
+                                    android:text="@string/logs_clear"
+                                    android:textSize="11sp"
+                                    android:textColor="@color/text_secondary" />
+                            </LinearLayout>
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginBottom="10dp"
+                                android:text="@string/logs_hint"
+                                android:textSize="10sp"
+                                android:textColor="@color/text_tertiary"
+                                android:lineSpacingExtra="2dp" />
+                            <LinearLayout
+                                android:id="@+id/log_container"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
+                        </LinearLayout>
+
+                        <!-- ============ GUIDE secondary page ============ -->
+                        <LinearLayout
+                            android:id="@+id/section_guide"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
+                            android:padding="14dp"
+                            android:visibility="gone">
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:layout_marginBottom="10dp">
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:src="@drawable/ic_guide"
+                                    android:contentDescription="@null" />
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="8dp"
+                                    android:text="@string/section_guide"
+                                    android:textSize="13sp"
+                                    android:textStyle="bold"
+                                    android:textColor="@color/text_secondary" />
+                            </LinearLayout>
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/metric_bg"
+                                android:padding="14dp"
+                                android:text="@string/guide_text"
+                                android:textSize="12sp"
+                                android:textColor="@color/text_secondary"
+                                android:lineSpacingExtra="5dp" />
+                        </LinearLayout>
+
+                        <!-- ============ ABOUT secondary page (inside Settings) ============ -->
+                        <LinearLayout
+                            android:id="@+id/section_about"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
+                            android:padding="14dp"
+                            android:visibility="gone">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/about_title"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:id="@+id/about_version"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/about_version"
+                                android:textSize="11sp"
                                 android:textColor="@color/text_tertiary" />
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="12dp"
+                                android:text="@string/about_repo_caption"
+                                android:textSize="11sp"
+                                android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:id="@+id/about_link"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:paddingTop="8dp"
+                                android:paddingBottom="8dp"
+                                android:background="@drawable/metric_bg"
+                                android:paddingStart="10dp"
+                                android:paddingEnd="10dp"
+                                android:text="@string/about_repo_url"
+                                android:textSize="12sp"
+                                android:textColor="@color/accent"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:drawableEnd="@drawable/ic_arrow" />
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="10dp"
+                                android:background="@drawable/metric_bg"
+                                android:padding="12dp"
+                                android:text="@string/about_disclaimer"
+                                android:textSize="11sp"
+                                android:textColor="@color/text_secondary"
+                                android:lineSpacingExtra="3dp" />
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
+                                android:text="@string/about_verified"
+                                android:textSize="11sp"
+                                android:textColor="@color/text_tertiary"
+                                android:lineSpacingExtra="3dp" />
+                        </LinearLayout>
+
+                        <!-- ============ DONATE secondary page ============ -->
+                        <LinearLayout
+                            android:id="@+id/section_donate"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
+                            android:padding="14dp"
+                            android:visibility="gone">
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/donate_title"
+                                android:textSize="13sp"
+                                android:textStyle="bold"
+                                android:textColor="@color/text_secondary" />
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="4dp"
+                                android:layout_marginBottom="12dp"
+                                android:text="@string/donate_hint"
+                                android:textSize="11sp"
+                                android:textColor="@color/text_secondary"
+                                android:lineSpacingExtra="3dp" />
+
+                            <TextView
+                                android:id="@+id/btn_donate_wechat"
+                                android:layout_width="match_parent"
+                                android:layout_height="50dp"
+                                android:gravity="center"
+                                android:background="@drawable/btn_wechat"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:text="@string/donate_wechat_btn"
+                                android:textSize="15sp"
+                                android:textStyle="bold"
+                                android:textColor="#FFFFFFFF" />
+
+                            <TextView
+                                android:id="@+id/btn_donate_alipay"
+                                android:layout_width="match_parent"
+                                android:layout_height="50dp"
+                                android:layout_marginTop="10dp"
+                                android:gravity="center"
+                                android:background="@drawable/btn_alipay"
+                                android:clickable="true"
+                                android:focusable="true"
+                                android:text="@string/donate_alipay_btn"
+                                android:textSize="15sp"
+                                android:textStyle="bold"
+                                android:textColor="#FFFFFFFF" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="16dp"
+                                android:text="@string/donate_qr_hint"
+                                android:textSize="11sp"
+                                android:textColor="@color/text_secondary" />
 
                             <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
+                                android:layout_marginTop="8dp"
                                 android:orientation="horizontal">
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:orientation="horizontal"
-                                    android:gravity="center_vertical"
-                                    android:background="@drawable/metric_bg"
-                                    android:padding="12dp"
+                                    android:orientation="vertical"
+                                    android:gravity="center_horizontal"
+                                    android:background="@drawable/qr_card"
+                                    android:padding="8dp"
                                     android:layout_marginEnd="5dp">
-                                    <FrameLayout
-                                        android:layout_width="32dp"
-                                        android:layout_height="32dp"
-                                        android:background="@drawable/icon_bg_ok">
-                                        <ImageView
-                                            android:layout_width="19dp"
-                                            android:layout_height="19dp"
-                                            android:layout_gravity="center"
-                                            android:src="@drawable/ic_pulse"
-                                            android:contentDescription="@string/metric_samples" />
-                                    </FrameLayout>
-                                    <LinearLayout
-                                        android:layout_width="0dp"
+                                    <ImageView
+                                        android:id="@+id/qr_wechat"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="130dp"
+                                        android:adjustViewBounds="true"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/donate_wechat"
+                                        android:contentDescription="@string/donate_qr_wechat" />
+                                    <TextView
+                                        android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:layout_marginStart="9dp"
-                                        android:orientation="vertical">
-                                        <TextView
-                                            android:id="@+id/metric_samples"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="0"
-                                            android:textSize="19sp"
-                                            android:textStyle="bold"
-                                            android:textColor="@color/text_primary"
-                                            android:includeFontPadding="false" />
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="@string/metric_samples"
-                                            android:textSize="10sp"
-                                            android:textColor="@color/text_secondary" />
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginTop="1dp"
-                                            android:singleLine="true"
-                                            android:ellipsize="end"
-                                            android:text="@string/metric_samples_types"
-                                            android:textSize="9sp"
-                                            android:textColor="@color/text_tertiary" />
-                                    </LinearLayout>
+                                        android:layout_marginTop="6dp"
+                                        android:text="@string/donate_qr_wechat"
+                                        android:textSize="11sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/text_primary" />
+                                    <TextView
+                                        android:id="@+id/btn_save_wechat"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:layout_marginTop="6dp"
+                                        android:paddingStart="10dp"
+                                        android:paddingEnd="10dp"
+                                        android:paddingTop="4dp"
+                                        android:paddingBottom="4dp"
+                                        android:background="@drawable/chip_off"
+                                        android:clickable="true"
+                                        android:focusable="true"
+                                        android:text="@string/donate_save"
+                                        android:textSize="10sp"
+                                        android:textColor="@color/accent" />
                                 </LinearLayout>
                                 <LinearLayout
                                     android:layout_width="0dp"
                                     android:layout_height="wrap_content"
                                     android:layout_weight="1"
-                                    android:orientation="horizontal"
-                                    android:gravity="center_vertical"
-                                    android:background="@drawable/metric_bg"
-                                    android:padding="12dp"
+                                    android:orientation="vertical"
+                                    android:gravity="center_horizontal"
+                                    android:background="@drawable/qr_card"
+                                    android:padding="8dp"
                                     android:layout_marginStart="5dp">
-                                    <FrameLayout
-                                        android:layout_width="32dp"
-                                        android:layout_height="32dp"
-                                        android:background="@drawable/icon_bg">
-                                        <ImageView
-                                            android:layout_width="19dp"
-                                            android:layout_height="19dp"
-                                            android:layout_gravity="center"
-                                            android:src="@drawable/ic_moon"
-                                            android:contentDescription="@string/metric_nights" />
-                                    </FrameLayout>
-                                    <LinearLayout
-                                        android:layout_width="0dp"
+                                    <ImageView
+                                        android:id="@+id/qr_alipay"
+                                        android:layout_width="match_parent"
+                                        android:layout_height="130dp"
+                                        android:adjustViewBounds="true"
+                                        android:scaleType="fitCenter"
+                                        android:src="@drawable/donate_alipay"
+                                        android:contentDescription="@string/donate_qr_alipay" />
+                                    <TextView
+                                        android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:layout_marginStart="9dp"
-                                        android:orientation="vertical">
-                                        <TextView
-                                            android:id="@+id/metric_nights"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="0"
-                                            android:textSize="19sp"
-                                            android:textStyle="bold"
-                                            android:textColor="@color/text_primary"
-                                            android:includeFontPadding="false" />
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="@string/metric_nights"
-                                            android:textSize="10sp"
-                                            android:textColor="@color/text_secondary" />
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginTop="1dp"
-                                            android:singleLine="true"
-                                            android:ellipsize="end"
-                                            android:text="@string/metric_nights_types"
-                                            android:textSize="9sp"
-                                            android:textColor="@color/text_tertiary" />
-                                    </LinearLayout>
-                                </LinearLayout>
-                            </LinearLayout>
-
-                            <LinearLayout
-                                android:layout_width="match_parent"
-                                android:layout_height="wrap_content"
-                                android:orientation="horizontal"
-                                android:layout_marginTop="10dp">
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="horizontal"
-                                    android:gravity="center_vertical"
-                                    android:background="@drawable/metric_bg"
-                                    android:padding="12dp"
-                                    android:layout_marginEnd="5dp">
-                                    <FrameLayout
-                                        android:layout_width="32dp"
-                                        android:layout_height="32dp"
-                                        android:background="@drawable/icon_bg_warn">
-                                        <ImageView
-                                            android:layout_width="19dp"
-                                            android:layout_height="19dp"
-                                            android:layout_gravity="center"
-                                            android:src="@drawable/ic_queue"
-                                            android:contentDescription="@string/metric_pending" />
-                                    </FrameLayout>
-                                    <LinearLayout
-                                        android:layout_width="0dp"
+                                        android:layout_marginTop="6dp"
+                                        android:text="@string/donate_qr_alipay"
+                                        android:textSize="11sp"
+                                        android:textStyle="bold"
+                                        android:textColor="@color/text_primary" />
+                                    <TextView
+                                        android:id="@+id/btn_save_alipay"
+                                        android:layout_width="wrap_content"
                                         android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:layout_marginStart="9dp"
-                                        android:orientation="vertical">
-                                        <TextView
-                                            android:id="@+id/metric_pending"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="0"
-                                            android:textSize="19sp"
-                                            android:textStyle="bold"
-                                            android:textColor="@color/text_primary"
-                                            android:includeFontPadding="false" />
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="@string/metric_pending"
-                                            android:textSize="10sp"
-                                            android:textColor="@color/text_secondary" />
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginTop="1dp"
-                                            android:singleLine="true"
-                                            android:ellipsize="end"
-                                            android:text="@string/metric_pending_types"
-                                            android:textSize="9sp"
-                                            android:textColor="@color/text_tertiary" />
-                                    </LinearLayout>
-                                </LinearLayout>
-                                <LinearLayout
-                                    android:layout_width="0dp"
-                                    android:layout_height="wrap_content"
-                                    android:layout_weight="1"
-                                    android:orientation="horizontal"
-                                    android:gravity="center_vertical"
-                                    android:background="@drawable/metric_bg"
-                                    android:padding="12dp"
-                                    android:layout_marginStart="5dp">
-                                    <FrameLayout
-                                        android:layout_width="32dp"
-                                        android:layout_height="32dp"
-                                        android:background="@drawable/icon_bg_ok">
-                                        <ImageView
-                                            android:layout_width="19dp"
-                                            android:layout_height="19dp"
-                                            android:layout_gravity="center"
-                                            android:src="@drawable/ic_clock"
-                                            android:contentDescription="@string/metric_last" />
-                                    </FrameLayout>
-                                    <LinearLayout
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:layout_marginStart="9dp"
-                                        android:orientation="vertical">
-                                        <TextView
-                                            android:id="@+id/metric_last"
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="—"
-                                            android:textSize="19sp"
-                                            android:textStyle="bold"
-                                            android:textColor="@color/text_primary"
-                                            android:includeFontPadding="false" />
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:text="@string/metric_last"
-                                            android:textSize="10sp"
-                                            android:textColor="@color/text_secondary" />
-                                        <TextView
-                                            android:layout_width="wrap_content"
-                                            android:layout_height="wrap_content"
-                                            android:layout_marginTop="1dp"
-                                            android:singleLine="true"
-                                            android:ellipsize="end"
-                                            android:text="@string/metric_last_types"
-                                            android:textSize="9sp"
-                                            android:textColor="@color/text_tertiary" />
-                                    </LinearLayout>
+                                        android:layout_marginTop="6dp"
+                                        android:paddingStart="10dp"
+                                        android:paddingEnd="10dp"
+                                        android:paddingTop="4dp"
+                                        android:paddingBottom="4dp"
+                                        android:background="@drawable/chip_off"
+                                        android:clickable="true"
+                                        android:focusable="true"
+                                        android:text="@string/donate_save"
+                                        android:textSize="10sp"
+                                        android:textColor="@color/accent" />
                                 </LinearLayout>
                             </LinearLayout>
 
                             <TextView
-                                android:id="@+id/btn_logs"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="12dp"
-                                android:padding="10dp"
-                                android:background="@drawable/btn_secondary"
-                                android:gravity="center_vertical"
-                                android:clickable="true"
-                                android:focusable="true"
-                                android:text="@string/metrics_open_log_hint"
-                                android:textSize="11sp"
-                                android:textColor="@color/accent"
-                                android:drawableEnd="@drawable/ic_arrow" />
+                                android:background="@drawable/metric_bg"
+                                android:padding="12dp"
+                                android:text="@string/donate_note"
+                                android:textSize="10sp"
+                                android:textColor="@color/text_tertiary"
+                                android:lineSpacingExtra="3dp" />
                         </LinearLayout>
-                    </LinearLayout>
 
-                    <!-- ============ HOME: guide ============ -->
-                    <LinearLayout
-                        android:id="@+id/section_guide"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:padding="18dp">
+                        <!-- ============ ROOT secondary page: concrete actions ============ -->
                         <LinearLayout
+                            android:id="@+id/section_root"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical"
-                            android:layout_marginBottom="10dp">
-                            <ImageView
-                                android:layout_width="18dp"
-                                android:layout_height="18dp"
-                                android:src="@drawable/ic_guide"
-                                android:contentDescription="@null" />
-                            <TextView
-                                android:layout_width="wrap_content"
-                                android:layout_height="wrap_content"
-                                android:layout_marginStart="8dp"
-                                android:text="@string/section_guide"
-                                android:textSize="13sp"
-                                android:textStyle="bold"
-                                android:textColor="@color/text_secondary" />
-                        </LinearLayout>
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:background="@drawable/metric_bg"
+                            android:orientation="vertical"
+                            android:background="@drawable/card_bg"
                             android:padding="14dp"
-                            android:text="@string/guide_text"
-                            android:textSize="12sp"
-                            android:textColor="@color/text_secondary"
-                            android:lineSpacingExtra="5dp" />
-                    </LinearLayout>
-
-                    <!-- ============ CONNECT: connection control ============ -->
-                    <LinearLayout
-                        android:id="@+id/section_controls"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:padding="18dp"
-                        android:layout_marginBottom="14dp">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="12dp"
-                            android:text="@string/section_connect"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_secondary" />
-                        <TextView
-                            android:id="@+id/btn_start"
-                            android:layout_width="match_parent"
-                            android:layout_height="50dp"
-                            android:gravity="center"
-                            android:background="@drawable/btn_primary"
-                            android:clickable="true"
-                            android:focusable="true"
-                            android:text="@string/btn_start"
-                            android:textSize="15sp"
-                            android:textStyle="bold"
-                            android:textColor="#FFFFFFFF" />
-                        <LinearLayout
-                            android:id="@+id/rows_connect"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:orientation="vertical" />
-                    </LinearLayout>
-
-                    <!-- ============ CONNECT: alarm interconnection ============ -->
-                    <LinearLayout
-                        android:id="@+id/section_alarm"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:padding="18dp"
-                        android:layout_marginBottom="14dp">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="6dp"
-                            android:text="@string/section_alarm"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_secondary" />
-                        <TextView
-                            android:id="@+id/alarm_status"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="6dp"
-                            android:background="@drawable/metric_bg"
-                            android:padding="12dp"
-                            android:text="@string/diag_alarm_none"
-                            android:textSize="11sp"
-                            android:textColor="@color/text_secondary"
-                            android:lineSpacingExtra="2dp" />
-                        <LinearLayout
-                            android:id="@+id/rows_alarm"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical" />
-                    </LinearLayout>
-
-                    <!-- ============ CONNECT: linked switches ============ -->
-                    <LinearLayout
-                        android:id="@+id/section_linked"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:padding="18dp"
-                        android:layout_marginBottom="14dp">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="6dp"
-                            android:text="@string/section_linked"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_secondary" />
-                        <LinearLayout
-                            android:id="@+id/rows_linked"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical" />
-                    </LinearLayout>
-
-                    <!-- ============ CONNECT: software-side health switches ============ -->
-                    <LinearLayout
-                        android:id="@+id/section_health"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:padding="18dp"
-                        android:layout_marginBottom="14dp">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="4dp"
-                            android:text="@string/section_health"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_secondary" />
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="6dp"
-                            android:text="@string/section_health_hint"
-                            android:textSize="10sp"
-                            android:textColor="@color/text_tertiary"
-                            android:lineSpacingExtra="2dp" />
-                        <LinearLayout
-                            android:id="@+id/rows_health"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical" />
-                    </LinearLayout>
-
-                    <!-- ============ DATA: diagnostics ============ -->
-                    <LinearLayout
-                        android:id="@+id/section_diag"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:padding="18dp"
-                        android:layout_marginBottom="14dp">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="6dp"
-                            android:text="@string/section_diag"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_secondary" />
-                        <LinearLayout
-                            android:id="@+id/diag_container"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical" />
-                    </LinearLayout>
-
-                    <!-- ============ ABOUT ============ -->
-                    <LinearLayout
-                        android:id="@+id/section_about"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:padding="18dp">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:text="@string/about_title"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_secondary" />
-                        <TextView
-                            android:id="@+id/about_version"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="@string/about_version"
-                            android:textSize="11sp"
-                            android:textColor="@color/text_tertiary" />
-                        <TextView
-                            android:id="@+id/about_repo"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="@string/about_repo"
-                            android:textSize="12sp"
-                            android:textColor="@color/accent"
-                            android:clickable="true"
-                            android:focusable="true" />
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:background="@drawable/metric_bg"
-                            android:padding="12dp"
-                            android:text="@string/about_disclaimer"
-                            android:textSize="11sp"
-                            android:textColor="@color/text_secondary"
-                            android:lineSpacingExtra="3dp" />
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="@string/about_verified"
-                            android:textSize="11sp"
-                            android:textColor="@color/text_tertiary"
-                            android:lineSpacingExtra="3dp" />
-                    </LinearLayout>
-
-                    <!-- ============ LOGS sub-page: timeline ============ -->
-                    <LinearLayout
-                        android:id="@+id/section_logs"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:padding="18dp"
-                        android:visibility="gone">
-                        <LinearLayout
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="horizontal"
-                            android:gravity="center_vertical"
-                            android:layout_marginBottom="4dp">
+                            android:visibility="gone">
                             <TextView
-                                android:layout_width="0dp"
+                                android:layout_width="wrap_content"
                                 android:layout_height="wrap_content"
-                                android:layout_weight="1"
-                                android:text="@string/logs_title"
+                                android:layout_marginBottom="4dp"
+                                android:text="@string/root_page_title"
                                 android:textSize="13sp"
                                 android:textStyle="bold"
                                 android:textColor="@color/text_secondary" />
                             <TextView
-                                android:id="@+id/btn_log_clear"
-                                android:layout_width="wrap_content"
+                                android:id="@+id/root_status"
+                                android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:paddingStart="10dp"
-                                android:paddingEnd="10dp"
-                                android:paddingTop="4dp"
-                                android:paddingBottom="4dp"
-                                android:background="@drawable/chip_off"
-                                android:clickable="true"
-                                android:focusable="true"
-                                android:text="@string/logs_clear"
+                                android:layout_marginBottom="8dp"
+                                android:background="@drawable/metric_bg"
+                                android:padding="12dp"
+                                android:text="@string/root_page_hint"
                                 android:textSize="11sp"
-                                android:textColor="@color/text_secondary" />
+                                android:textColor="@color/text_secondary"
+                                android:lineSpacingExtra="2dp" />
+                            <LinearLayout
+                                android:id="@+id/root_container"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="vertical" />
                         </LinearLayout>
-                        <TextView
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="10dp"
-                            android:text="@string/logs_hint"
-                            android:textSize="10sp"
-                            android:textColor="@color/text_tertiary"
-                            android:lineSpacingExtra="2dp" />
-                        <LinearLayout
-                            android:id="@+id/log_container"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical" />
-                    </LinearLayout>
 
-                    <!-- ============ ROOT sub-page: concrete actions ============ -->
-                    <LinearLayout
-                        android:id="@+id/section_root"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:orientation="vertical"
-                        android:background="@drawable/card_bg"
-                        android:padding="18dp"
-                        android:visibility="gone">
-                        <TextView
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="4dp"
-                            android:text="@string/root_page_title"
-                            android:textSize="13sp"
-                            android:textStyle="bold"
-                            android:textColor="@color/text_secondary" />
-                        <TextView
-                            android:id="@+id/root_status"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginBottom="8dp"
-                            android:background="@drawable/metric_bg"
-                            android:padding="12dp"
-                            android:text="@string/root_page_hint"
-                            android:textSize="11sp"
-                            android:textColor="@color/text_secondary"
-                            android:lineSpacingExtra="2dp" />
-                        <LinearLayout
-                            android:id="@+id/root_container"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:orientation="vertical" />
                     </LinearLayout>
-
                 </LinearLayout>
-            </LinearLayout>
-        </ScrollView>
-    </FrameLayout>
+            </ScrollView>
+        </FrameLayout>
+    </LinearLayout>
 
-    <!-- ===== Floating liquid-glass bottom navigation (bigger labels) ===== -->
+    <!-- ===== TRUE floating liquid-glass bottom navigation (no reserved blank row) ===== -->
     <FrameLayout
         android:id="@+id/nav_frame"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
         android:clipChildren="false"
         android:paddingStart="16dp"
         android:paddingEnd="16dp"
         android:paddingTop="4dp"
         android:paddingBottom="10dp">
-        <LinearLayout
+
+        <FrameLayout
             android:id="@+id/bottom_nav"
             android:layout_width="match_parent"
             android:layout_height="60dp"
-            android:orientation="horizontal"
             android:background="@drawable/nav_glass"
             android:elevation="12dp"
             android:padding="5dp">
-            <LinearLayout
-                android:id="@+id/tab_home"
+
+            <!-- Water-flow indicator: slides continuously between the four tabs. -->
+            <View
+                android:id="@+id/nav_indicator"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:background="@drawable/nav_pill"
-                android:clickable="true"
-                android:focusable="true">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/tab_home"
-                    android:textSize="13sp"
-                    android:textStyle="bold"
-                    android:textColor="@color/text_primary" />
-            </LinearLayout>
+                android:layout_gravity="start|center_vertical"
+                android:background="@drawable/nav_pill" />
+
             <LinearLayout
-                android:id="@+id/tab_connect"
-                android:layout_width="0dp"
+                android:id="@+id/tabs"
+                android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:clickable="true"
-                android:focusable="true">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/tab_connect"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_secondary" />
+                android:orientation="horizontal">
+                <LinearLayout
+                    android:id="@+id/tab_home"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/tab_home"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/text_primary" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/tab_connect"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/tab_connect"
+                        android:textSize="13sp"
+                        android:textColor="@color/text_secondary" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/tab_data"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/tab_data"
+                        android:textSize="13sp"
+                        android:textColor="@color/text_secondary" />
+                </LinearLayout>
+                <LinearLayout
+                    android:id="@+id/tab_settings"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:clickable="true"
+                    android:focusable="true">
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/tab_settings"
+                        android:textSize="13sp"
+                        android:textColor="@color/text_secondary" />
+                </LinearLayout>
             </LinearLayout>
-            <LinearLayout
-                android:id="@+id/tab_data"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:clickable="true"
-                android:focusable="true">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/tab_data"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_secondary" />
-            </LinearLayout>
-            <LinearLayout
-                android:id="@+id/tab_about"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:orientation="vertical"
-                android:gravity="center"
-                android:clickable="true"
-                android:focusable="true">
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="@string/tab_about"
-                    android:textSize="13sp"
-                    android:textColor="@color/text_secondary" />
-            </LinearLayout>
-        </LinearLayout>
+        </FrameLayout>
     </FrameLayout>
 
-</LinearLayout>
+</FrameLayout>

@@ -118,7 +118,7 @@
     <string name="device_badge_watch">手表</string>
     <string name="device_badge_band">手环</string>
 
-    <string name="guide_text">【独占直连】华为手环同一时间只能被一个 App 连接。本版直接使用 BLE 私有协议连接，不需要系统蓝牙配对，也不需要华为运动健康。\n\n① 环境：ColorOS 15+ / Android 12+、Root（KernelSU 或 Magisk）、LSPosed API 102。\n\n② 直接卸载「华为运动健康」（本页 Root 增强里可一键完成）。卸载后手环蓝牙不会被抢占，无需手动断开设备、无需关闭任何权限、也无需进系统蓝牙设置配对。\n\n③ 在 LSPosed 启用 O2O，作用域勾选 com.heytap.health、com.heytap.mydevices、com.coloros.alarmclock，重启手机，并打开一次 OPPO 健康让账户被采纳。\n\n④ 回到 O2O 点「开始连接手环」，授予「附近的设备」权限；首次连接按手环屏幕提示确认一次配对。此步之后不再需要任何系统蓝牙设置。\n\n⑤ 建议到「连接 → Root 增强」二级页点「一键授权并优化」：自动授予权限、开启通知使用权、允许自启动 / 关联启动、加入电池白名单。手机通知推送到手环、以及音乐控制（读歌名 / 切歌）都需要「通知使用权」。\n\n⑥ 数据：步数 / 心率 / 血氧 / 压力 / 睡眠 / 运动记录按分钟拉取并写入 OPPO 健康。天气由 OPPO 健康与内置天气源共同提供，包含当前、逐时与未来 7 天。\n\n⑦ 持久连接：本版把同步空档从 60 秒压到 30 秒（FE01/FE02 持续有私有协议包往返），每 20 秒做一次 BLE 链路保活，连接建立时改用 BALANCED 连接参数，断连后 2 秒内自动重连，并以 15 分钟低频看门狗兜底（ColorOS 冻结前台服务也能自动拉回）。诊断里可看「已持续 X 分钟 · 累计重连 N 次」。\n\n⑧ 压力数据：手环自测的压力（rrisqi_data.bin）会自动下载、按分钟对齐后写入 OPPO 健康压力页。若手环刚重置、还没有压力校准参数，到「Root 增强」页点「压力校准」静坐 60 秒；然后到「连接 → 健康检测能力」打开「自动压力检测」，O2O 会下发华为 0x20/0x09 开关，不再需要打开华为运动健康。\n\n⑨ 音乐控制：开启「通知使用权」后，进入手环音乐页即可看到当前歌名 / 歌手 / 播放状态，可用手环播放、暂停、切歌、调节音量；手机端不用装任何额外插件。\n\n⑩ 若 OPPO 健康的「设备偏好设置」或「微信运动」仍提示设备断开 / 无可用设备，点 Root 增强里的「重启 OPPO 健康并刷新设备卡」。这类页面读的是宿主缓存，重启后按最新连接状态重建。\n\n⑪ 运动记录说明：华为原生 workout 文件协议未移植，运动段由分钟步数与心率识别，室内步行会显示为「室内健走」；步数、心率、时长为真实手环数据，距离与卡路里为估算值。\n\n⑫ 闹钟互联：本版不再提供编辑手环闹钟。手机时钟的「下一个闹钟」会实时镜像到手环 1 号槽——新建 / 修改 / 删除手机闹钟后 1 秒内自动写入（监听 ACTION_NEXT_ALARM_CLOCK_CHANGED）。表端止闹 / 延后反控手机未公开，故不支持。\n\n⑬ 健康检测能力：手环重置后压力检测、连续心率 / 自动血氧 / TruSleep 默认关闭，脉搏波与心律失常研究入口也需要手机端上传能力清单才会出现。到「连接 → 健康检测能力」把三个开关打开；O2O 会在每次连接时模仿华为运动健康重新下发 0x20/0x09、0x07/0x17、0x24、0x16 与 feature_CN_device.txt。手环刚重置没有压力基准时，先到「Root 增强 → 压力校准」静坐 60 秒。\n\n⑭ 互联开关：入睡联动、断连通知缓存、免打扰访问权限都改成 ColorOS 开关风格，直接在「连接」页切换，不再需要点开一段文字再选。\n\n⑮ 设备空间没有手环：到「连接 → Root 增强 → 刷新「设备空间」手环卡片」，会重启设备空间进程、通知 O2O 设备卡 Provider 并发送 3 个 ColorOS 刷新广播。\n\n⑯ 找手机：手环上点「找手机」会让手机响铃 + 震动并显示停止按钮；本版去掉了 App 里的「测试找手机响铃」按钮，避免误触后一直震动。\n\n⑰ 页面操作：左右滑动切换概览 / 连接 / 诊断 / 关于；点底部导航会按左右方向做前后页滑动过渡；上滑时顶部标题缩小后固定、底部导航向下隐藏，下滑自动出现；支持系统预测性返回手势，从日志页 / Root 页按返回会回到上一页。\n\n⑱ 支持设备：华为手环 6–11（含 11 Pro）、WATCH GT 2–7 / Pro、WATCH 3/4/5 / Pro、WATCH Ultimate / Ultimate 2、WATCH D/D2、WATCH FIT 1–4。各系列有独立代号映射、中文名与内置模拟设备图；手表与手环走同一套 BLE + HiChain 独占直连。\n\n⑲ 更新不掉配对：1.0.0 起正式版使用固定签名，覆盖安装或重启后桥接自动恢复，手环无需重新确认配对，OPPO 健康绑定标识与历史数据保持不变。</string>
+    <string name="guide_text">【独占直连】华为手环同一时间只能被一个 App 连接。本版直接使用 BLE 私有协议连接，不需要系统蓝牙配对，也不需要华为运动健康。\n\n① 环境：ColorOS 15+ / Android 12+、Root（KernelSU 或 Magisk）、LSPosed API 102。\n\n② 直接卸载「华为运动健康」（本页 Root 增强里可一键完成）。卸载后手环蓝牙不会被抢占，无需手动断开设备、无需关闭任何权限、也无需进系统蓝牙设置配对。\n\n③ 在 LSPosed 启用 O2O，作用域勾选 com.heytap.health、com.heytap.mydevices、com.coloros.alarmclock，重启手机，并打开一次 OPPO 健康让账户被采纳。\n\n④ 回到 O2O 点「开始连接手环」，授予「附近的设备」权限；首次连接按手环屏幕提示确认一次配对。此步之后不再需要任何系统蓝牙设置。\n\n⑤ 建议到「连接 → Root 增强」二级页点「一键授权并优化」：自动授予权限、开启通知使用权、允许自启动 / 关联启动、加入电池白名单。手机通知推送到手环、以及音乐控制（读歌名 / 切歌）都需要「通知使用权」。\n\n⑥ 数据：步数 / 心率 / 血氧 / 压力 / 睡眠 / 运动记录按分钟拉取并写入 OPPO 健康。天气由 OPPO 健康与内置天气源共同提供，包含当前、逐时与未来 7 天。\n\n⑦ 持久连接：本版把同步空档从 60 秒压到 30 秒（FE01/FE02 持续有私有协议包往返），每 20 秒做一次 BLE 链路保活，连接建立时改用 BALANCED 连接参数，断连后 2 秒内自动重连，并以 15 分钟低频看门狗兜底（ColorOS 冻结前台服务也能自动拉回）。诊断里可看「已持续 X 分钟 · 累计重连 N 次」。\n\n⑧ 压力数据：手环自测的压力（rrisqi_data.bin）会自动下载、按分钟对齐后写入 OPPO 健康压力页。若手环刚重置、还没有压力校准参数，到「Root 增强」页点「压力校准」静坐 60 秒；然后到「连接 → 健康检测能力」打开「自动压力检测」，O2O 会下发华为 0x20/0x09 开关，不再需要打开华为运动健康。\n\n⑨ 音乐控制：开启「通知使用权」后，进入手环音乐页即可看到当前歌名 / 歌手 / 播放状态，可用手环播放、暂停、切歌、调节音量；手机端不用装任何额外插件。\n\n⑩ 若 OPPO 健康的「设备偏好设置」或「微信运动」仍提示设备断开 / 无可用设备，点 Root 增强里的「重启 OPPO 健康并刷新设备卡」。这类页面读的是宿主缓存，重启后按最新连接状态重建。\n\n⑪ 运动记录说明：华为原生 workout 文件协议未移植，运动段由分钟步数与心率识别，室内步行会显示为「室内健走」；步数、心率、时长为真实手环数据，距离与卡路里为估算值。\n\n⑫ 闹钟互联：本版不再提供编辑手环闹钟。手机时钟的「下一个闹钟」会实时镜像到手环 1 号槽——新建 / 修改 / 删除手机闹钟后 1 秒内自动写入（监听 ACTION_NEXT_ALARM_CLOCK_CHANGED）。表端止闹 / 延后反控手机未公开，故不支持。\n\n⑬ 健康检测能力：手环重置后压力检测、连续心率 / 自动血氧 / TruSleep 默认关闭，脉搏波与心律失常研究入口也需要手机端上传能力清单才会出现。到「连接 → 健康检测能力」把三个开关打开；O2O 会在每次连接时模仿华为运动健康重新下发 0x20/0x09、0x07/0x17、0x24、0x16 与 feature_CN_device.txt。手环刚重置没有压力基准时，先到「Root 增强 → 压力校准」静坐 60 秒。\n\n⑭ 互联开关：入睡联动、断连通知缓存、免打扰访问权限都改成 ColorOS 开关风格，直接在「连接」页切换，不再需要点开一段文字再选。\n\n⑮ 设备空间没有手环：到「连接 → Root 增强 → 刷新「设备空间」手环卡片」，会重启设备空间进程、通知 O2O 设备卡 Provider 并发送 3 个 ColorOS 刷新广播。\n\n⑯ 找手机：手环上点「找手机」会让手机响铃 + 震动并显示停止按钮；本版去掉了 App 里的「测试找手机响铃」按钮，避免误触后一直震动。\n\n⑰ 页面操作：左右滑动切换概览 / 连接 / 诊断 / 设置；点底部导航时选中块像流水一样滑过去，页面按同一节奏整页滑入滑出；上滑时顶部标题缩小后固定、蓝色底块收窄约 1/3、底部导航向下隐藏，下滑自动出现。所有二级页左上角都有返回按钮，也支持右滑与系统预测性返回手势。\n\n⑱ 支持设备：华为手环 6–11（含 11 Pro）、WATCH GT 2–7 / Pro、WATCH 3/4/5 / Pro、WATCH Ultimate / Ultimate 2、WATCH D/D2、WATCH FIT 1–4。各系列有独立代号映射、中文名与内置模拟设备图；手表与手环走同一套 BLE + HiChain 独占直连。\n\n⑲ 更新不掉配对：1.0.0 起正式版使用固定签名，覆盖安装或重启后桥接自动恢复，手环无需重新确认配对，OPPO 健康绑定标识与历史数据保持不变。\n\n⑳ 设置页：第四个分区由「关于」改为「设置」，外观（跟随系统 / 亮色 / 暗色）、顶部底色（8 种常见配色）、日志保留时长（6 小时 / 24 小时 / 3 天 / 7 天 / 永久）、同步成功后自动精简日志、清空日志都在这里；使用说明、关于、打赏作者作为二级菜单进入。GitHub 地址是真正的超链接，点击直接跳转。\n\n㉑ 同步日志：首页「同步概览」只保留一个「查看完整日志」入口，四块计数磁贴不再可点。日志可设置自动清除范围；确认数据已写入 OPPO 健康后，开启「同步成功后精简日志」就只保留最近 30 分钟记录。日志仅存本机，不上传任何服务器。\n\n㉒ 打赏：设置 → 打赏作者，微信 / 支付宝收款码全部内置；支付宝点一下直接打开付款页，微信自动打开「扫一扫」并把收款码存入相册，选图即可付款。</string>
 
     <!-- Bottom navigation -->
     <string name="tab_home">概览</string>
@@ -198,7 +198,7 @@
     <string name="metrics_open_log_hint">同步概况只显示计数 · 点此按时间线查看每条同步记录</string>
     <string name="logs_title">同步日志</string>
     <string name="logs_clear">清空</string>
-    <string name="logs_hint">左侧时间 · 右侧内容 · 每条记录对应一个时间轴节点。日志只保存在本机，最多 400 条，不上传任何服务器。</string>
+    <string name="logs_hint">左侧时间 · 右侧内容 · 每条记录对应一个时间轴节点。日志只保存在本机、最多 400 条、不上传；保留时长与同步成功后自动精简可在「设置」里调整，点左上角返回箭头或右滑回到上一页。</string>
     <string name="logs_empty">暂无日志。启动桥接后，连接状态、数据写入、天气与闹钟事件会逐条出现在这里。</string>
     <string name="logs_cleared">已清空本机同步日志</string>
     <string name="header_logs">同步日志</string>
@@ -284,6 +284,94 @@
     <string name="root_act_alarm_desc">强制把当前手机下一闹钟写入手环 1 号槽，不等待 60 秒心跳</string>
 
     <!-- ===== 1.2.0: about ===== -->
-    <string name="about_version">版本 1.2.0（versionCode 11）· 覆盖安装保留配对与历史数据</string>
+    <string name="about_version">版本 1.3.0（versionCode 12）· 覆盖安装保留配对与历史数据</string>
+
+    <!-- ===== 1.3.0: header / navigation ===== -->
+    <string name="back">返回</string>
+    <string name="metrics_local_badge">本机记录</string>
+    <string name="tab_settings">设置</string>
+    <string name="header_settings">设置</string>
+    <string name="header_guide">使用说明</string>
+    <string name="header_donate">打赏作者</string>
+    <string name="section_settings">设置</string>
+    <string name="settings_hint">外观、本机日志、使用说明、关于与打赏都在这里；所有二级页面左上角都有返回按钮，也支持右滑与系统返回手势。</string>
+
+    <!-- Settings rows -->
+    <string name="settings_theme">显示模式</string>
+    <string name="settings_theme_desc">跟随系统 / 亮色 / 暗色 · 点此切换</string>
+    <string name="settings_header_color">顶部底色</string>
+    <string name="settings_header_color_desc">选择常见的顶栏配色 · 点此切换</string>
+    <string name="settings_log_retention">日志保留时长</string>
+    <string name="settings_log_retention_desc">超过时长的日志自动清除 · 点此切换</string>
+    <string name="settings_log_auto_trim">同步成功后精简日志</string>
+    <string name="settings_log_auto_trim_desc">确认数据已写入 OPPO 健康后，只保留最近 30 分钟日志，避免长期堆积</string>
+    <string name="settings_log_clear">清空本机日志</string>
+    <string name="settings_log_clear_desc">立即删除保存在本机的全部同步日志</string>
+    <string name="settings_guide">使用说明</string>
+    <string name="settings_guide_desc">独占直连、权限、数据同步与常见问题，点此进入二级页查看</string>
+    <string name="settings_about">关于 O2O</string>
+    <string name="settings_about_desc">版本、GitHub 仓库、AI 开发免责声明与真机验证范围</string>
+    <string name="settings_donate">打赏作者</string>
+    <string name="settings_donate_desc">微信 / 支付宝一键付款或扫码支持本项目持续维护</string>
+
+    <!-- Theme dialog -->
+    <string name="theme_dialog_title">显示模式</string>
+    <string name="theme_mode_system">跟随手机设置（默认）</string>
+    <string name="theme_mode_light">亮色模式</string>
+    <string name="theme_mode_dark">暗色模式</string>
+    <string name="theme_desc_system">跟随手机设置</string>
+    <string name="theme_desc_light">亮色模式</string>
+    <string name="theme_desc_dark">暗色模式</string>
+
+    <!-- Header colour dialog -->
+    <string name="header_color_dialog_title">顶部底色</string>
+    <string name="header_color_desc">当前：%1$s</string>
+    <string name="color_blue">经典蓝</string>
+    <string name="color_black">曜石黑</string>
+    <string name="color_green">薄荷绿</string>
+    <string name="color_orange">珊瑚橙</string>
+    <string name="color_pink">樱花粉</string>
+    <string name="color_purple">极光紫</string>
+    <string name="color_cyan">青碧蓝</string>
+    <string name="color_red">中国红</string>
+    <string name="color_current">当前</string>
+
+    <!-- Log retention dialog -->
+    <string name="log_retention_dialog_title">日志保留时长</string>
+    <string name="log_retention_6h">6 小时</string>
+    <string name="log_retention_24h">24 小时（默认）</string>
+    <string name="log_retention_3d">3 天</string>
+    <string name="log_retention_7d">7 天</string>
+    <string name="log_retention_forever">永久保留（上限 400 条）</string>
+    <string name="log_retention_desc">当前：%1$s</string>
+    <string name="log_retention_6h_short">6 小时</string>
+    <string name="log_retention_24h_short">24 小时</string>
+    <string name="log_retention_3d_short">3 天</string>
+    <string name="log_retention_7d_short">7 天</string>
+    <string name="log_retention_forever_short">永久保留</string>
+
+    <!-- About hyperlink -->
+    <string name="about_repo_url">https://github.com/lynnhou/HuaweiBandOPlusBridge</string>
+    <string name="about_repo_caption">GitHub 项目地址（点击跳转）</string>
+
+    <!-- Donate -->
+    <string name="donate_title">打赏作者</string>
+    <string name="donate_hint">O2O 由个人利用 AI 辅助持续维护。如果它让你的华为手环在 OPPO 手机上真正好用，欢迎请作者喝杯咖啡 ☕。金额随意，感谢支持！</string>
+    <string name="donate_wechat_btn">微信支付 · 一键付款</string>
+    <string name="donate_alipay_btn">支付宝 · 一键付款</string>
+    <string name="donate_qr_hint">也可以用另一台设备扫描下面的收款码：</string>
+    <string name="donate_qr_wechat">微信收款码</string>
+    <string name="donate_qr_alipay">支付宝收款码</string>
+    <string name="donate_save">保存到相册</string>
+    <string name="donate_note">支付宝会直接打开付款页；微信官方限制第三方 App 直接拉起个人收款码收银台，因此会先打开微信「扫一扫」并把收款码自动存入相册，在扫一扫里点「相册」选择它即可付款。两种二维码都完全内置在 APK 里，不依赖网络。</string>
+    <string name="donate_saved">收款码已保存到相册</string>
+    <string name="donate_save_failed">保存失败，可直接长按上方二维码或截图使用</string>
+    <string name="donate_wechat_saved_scan">收款码已存入相册 · 请在「扫一扫 → 相册」选择它完成付款</string>
+    <string name="donate_wechat_scan">请在微信「扫一扫 → 相册」选择 O2O 收款码完成付款</string>
+    <string name="donate_alipay_fallback">已打开支付宝，请在「扫一扫 → 相册」选择收款码</string>
+    <string name="donate_no_app">未检测到对应 App，请用另一台设备扫码，或点「保存到相册」</string>
+    <string name="donate_qr_dialog_msg">用另一台手机扫描此收款码，或点「保存到相册」后在微信 / 支付宝的「扫一扫 → 相册」中选择。</string>
+    <string name="donate_wechat_title">微信收款码</string>
+    <string name="donate_alipay_title">支付宝收款码</string>
 
 </resources>

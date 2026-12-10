@@ -64,6 +64,12 @@ jobs:
             test -s "app/src/main/res/drawable-nodpi/$img.png"
             test -s "app/src/main/assets/$img.png"
           done
+          # 1.3.0: offline donation QR codes must be bundled (assets + drawable-nodpi).
+          unzip -l "$APK" | grep -E 'assets/donate_(wechat|alipay)\.png'
+          for img in donate_wechat donate_alipay; do
+            test -s "app/src/main/res/drawable-nodpi/$img.png"
+            test -s "app/src/main/assets/$img.png"
+          done
           # Bottom navigation, ColorOS switches and the timeline log resources.
           test -s app/src/main/res/drawable/nav_glass.xml
           test -s app/src/main/res/drawable/nav_pill.xml
@@ -71,8 +77,18 @@ jobs:
           test -s app/src/main/res/layout/log_row.xml
           test -s app/src/main/res/color/switch_track_tint.xml
           test -s app/src/main/res/drawable/timeline_dot.xml
-          # Predictive-back opt-in and the new manifest receivers are part of the UI.
+          # 1.3.0: light/dark theming, header palette and donation buttons.
+          test -s app/src/main/res/values-night/colors.xml
+          test -s app/src/main/res/drawable-night/nav_glass.xml
+          test -s app/src/main/res/drawable-night/status_bg.xml
+          test -s app/src/main/res/color-night/switch_track_tint.xml
+          test -s app/src/main/res/drawable/btn_wechat.xml
+          test -s app/src/main/res/drawable/btn_alipay.xml
+          test -s app/src/main/res/drawable/ic_back.xml
+          grep -q 'Theme.AppCompat.DayNight' app/src/main/res/values/themes.xml
+          # Predictive-back opt-in, gallery permission (API <=28) and the receivers are part of the UI.
           grep -q 'enableOnBackInvokedCallback="true"' app/src/main/AndroidManifest.xml
+          grep -q 'WRITE_EXTERNAL_STORAGE' app/src/main/AndroidManifest.xml
           grep -q 'FindPhoneBridge\$StopReceiver' app/src/main/AndroidManifest.xml
           grep -q 'SleepAutomation\$RestoreReceiver' app/src/main/AndroidManifest.xml
           # Debug and release share this committed key: every build has the same
@@ -89,6 +105,6 @@ jobs:
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: o2o-1.2.0-release
+          name: o2o-1.3.0-release
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

@@ -50,6 +50,7 @@ public final class SyncLog {
     private static final Object LOCK = new Object();
     private static volatile String lastLine;
     private static volatile long lastAt;
+    private static int appendsSincePrune;
 
     private SyncLog() {}
 
@@ -76,15 +77,22 @@ public final class SyncLog {
                     out.write(row.getBytes(StandardCharsets.UTF_8));
                 }
                 trim(f);
+                // Apply the user's retention window periodically (not on every line):
+                // once every 40 appends, or immediately if the file got large.
+                if (++appendsSincePrune >= 40 || f.length() > 96 * 1024L) {
+                    appendsSincePrune = 0;
+                    prune(context, BridgePrefs.logRetentionMs(context));
+                }
             } catch (IOException | RuntimeException ignored) {
                 // A log failure must never affect the bridge.
             }
         }
     }
 
-    /** Newest-first snapshot for the timeline UI. */
+    /** Newest-first snapshot for the timeline UI; older than the retention window is hidden. */
     public static List<Entry> read(Context context) {
         List<Entry> entries = new ArrayList<>();
+        long cutoff = cutoff(BridgePrefs.logRetentionMs(context));
         synchronized (LOCK) {
             File f = file(context);
             if (!f.isFile()) return Collections.emptyList();
@@ -96,6 +104,7 @@ public final class SyncLog {
                     long at;
                     try { at = Long.parseLong(parts[0]); }
                     catch (NumberFormatException ignored) { continue; }
+                    if (at < cutoff) continue;
                     entries.add(new Entry(at, parts[1], parts[2]));
                 }
             } catch (IOException | RuntimeException ignored) { }
@@ -109,7 +118,54 @@ public final class SyncLog {
         synchronized (LOCK) {
             lastLine = null;
             lastAt = 0;
+            appendsSincePrune = 0;
             try { file(context).delete(); } catch (RuntimeException ignored) { }
+        }
+    }
+
+    /** Called after a confirmed OPPO Health write: keep only a short recent trace. */
+    public static void trimToRecent(Context context, long windowMs) {
+        prune(context, windowMs);
+    }
+
+    /** Re-apply the chosen retention right after the user changes it in Settings. */
+    public static void prune(Context context) {
+        prune(context, BridgePrefs.logRetentionMs(context));
+    }
+
+    private static long cutoff(long keepMs) {
+        return keepMs == Long.MAX_VALUE ? Long.MIN_VALUE
+                : System.currentTimeMillis() - keepMs;
+    }
+
+    /** Rewrite the file keeping only entries newer than {@code keepMs} and the last 400 lines. */
+    private static void prune(Context context, long keepMs) {
+        synchronized (LOCK) {
+            File f = file(context);
+            if (!f.isFile()) return;
+            long min = cutoff(keepMs);
+            List<String> kept = new ArrayList<>();
+            try (BufferedReader reader = new BufferedReader(new FileReader(f))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    int tab = line.indexOf('\t');
+                    if (tab <= 0) continue;
+                    long at;
+                    try { at = Long.parseLong(line.substring(0, tab)); }
+                    catch (NumberFormatException ignored) { continue; }
+                    if (at >= min) kept.add(line);
+                }
+            } catch (IOException | RuntimeException ignored) {
+                return;
+            }
+            if (kept.size() > MAX_LINES) {
+                kept = new ArrayList<>(kept.subList(kept.size() - MAX_LINES, kept.size()));
+            }
+            try (FileOutputStream out = new FileOutputStream(f, false)) {
+                for (String line : kept) {
+                    out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+                }
+            } catch (IOException | RuntimeException ignored) { }
         }
     }
 
