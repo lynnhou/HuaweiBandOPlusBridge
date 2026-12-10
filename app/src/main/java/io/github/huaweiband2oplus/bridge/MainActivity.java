@@ -1529,7 +1529,7 @@ public class MainActivity extends AppCompatActivity {
                 + getString(R.string.diag_forecast_detail, forecastInfo);
         rows.add(new DiagRow(forecastReady ? STATE_OK : STATE_WARN, R.drawable.ic_cloud,
                 getString(R.string.diag_forecast), forecastDesc,
-                chipText(forecastReady ? STATE_OK : STATE_WARN)));
+                forecastReady ? getString(R.string.diag_weather_ok) : chipText(STATE_WARN)));
 
         // Alarm mirroring: phone clock's next alarm and the band list we last wrote.
         String next = BridgePrefs.nextAlarm(this);
@@ -1578,11 +1578,13 @@ public class MainActivity extends AppCompatActivity {
 
         // Pressure minutes downloaded from the band (rrisqi_data.bin) and written to Health.
         int stress = BridgePrefs.stress(this);
-        rows.add(new DiagRow(stress > 0 ? STATE_OK : STATE_OFF, R.drawable.ic_pulse,
+        boolean stressSwitch = BridgePrefs.stressSwitch(this);
+        int stressState = stress > 0 ? STATE_OK : (stressSwitch ? STATE_WARN : STATE_OFF);
+        rows.add(new DiagRow(stressState, R.drawable.ic_pulse,
                 getString(R.string.diag_stress),
                 stress > 0 ? getString(R.string.diag_stress_count, stress)
                         : getString(R.string.diag_stress_none),
-                chipText(stress > 0 ? STATE_OK : STATE_OFF)));
+                chipText(stressState)));
 
         // Phone media session -> band music page (needs notification access).
         boolean mediaAccess = notificationAccessEnabled();
