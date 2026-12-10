@@ -83,6 +83,21 @@ public final class BandSyncService extends Service {
         if (s != null) s.removeNotification(type, app, key, id, channel, category);
     }
 
+    /** Stop the band's ringing alarm by clearing all slots, then re-send the current alarm list.
+     *  Called when the phone dismisses an alarm notification. */
+    public static void stopAlarmRinging() {
+        BandSession s = session();
+        if (s == null) return;
+        // Clear all alarms → band stops ringing
+        s.clearAlarms();
+        // Re-send the current alarm list so future alarms still work
+        hintHandler.post(BandSyncService.this::syncAlarmsAfterClear);
+    }
+
+    private void syncAlarmsAfterClear() {
+        try { AlarmBridge.syncNow(this); } catch (Throwable ignored) { }
+    }
+
     /** Re-apply the user's stress switch after every reconnect (Huawei Health does the same). */
     public static void reapplyStressSwitch() {
         BandSyncService current = instance;
@@ -496,6 +511,7 @@ public final class BandSyncService extends Service {
 
                 @Override public void onNotificationDismissed(String app, String key, int id, String channel, String category) {
                     // 手环端划掉通知 → 手机也停掉对应的系统通知
+                    boolean isAlarm = "闹钟".equals(app) || (category != null && category.toLowerCase().contains("alarm"));
                     try {
                         Intent cancel = new Intent("io.github.huaweiband2oplus.bridge.CANCEL_NOTIFICATION")
                                 .setPackage(getPackageName())
@@ -509,6 +525,24 @@ public final class BandSyncService extends Service {
                         SyncLog.append(BandSyncService.this, "notify",
                                 "手环端划掉通知 · 手机同步取消 ﾷ " + app + (category != null && !category.isEmpty() ? " ﾷ " + category : ""));
                     } catch (Throwable ignored) { }
+                    // If the band dismissed an alarm, also try to silence the phone alarm
+                    if (isAlarm) {
+                        try {
+                            android.media.AudioManager am = (android.media.AudioManager)
+                                    getSystemService(android.content.Context.AUDIO_SERVICE);
+                            if (am != null) {
+                                int oldVolume = am.getStreamVolume(android.media.AudioManager.STREAM_ALARM);
+                                if (oldVolume > 0) {
+                                    am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 0, 0);
+                                    // Restore after 2 seconds
+                                    hintHandler.postDelayed(() -> {
+                                        try { am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, oldVolume, 0); }
+                                        catch (Throwable ignored) { }
+                                    }, 2000L);
+                                }
+                            }
+                        } catch (Throwable ignored) { }
+                    }
                 }
 
                 @Override public void onCalibration(String state, int a, int b) {
