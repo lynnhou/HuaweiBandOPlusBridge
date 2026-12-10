@@ -20,6 +20,7 @@ import io.github.huaweiband2oplus.bridge.oppo.hook.xposed.XposedHelpers;
 import io.github.huaweiband2oplus.bridge.oppo.HostIdentity;
 import io.github.huaweiband2oplus.bridge.oppo.integration.DeviceCardProvider;
 import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
+import io.github.huaweiband2oplus.bridge.oppo.data.DeviceImageStore;
 import io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs;
 
 import java.lang.reflect.Constructor;
@@ -69,6 +70,7 @@ public final class MyDevicesSpaceHook {
     private static final String DEFAULT_WATCH_ICON = "android.resource://" + HOST + "/drawable/default_watch";
 
     private static volatile Bundle snapshot;
+    private static volatile Context appContext;
     private static Handler worker;
     private static Handler main;
 
@@ -78,6 +80,7 @@ public final class MyDevicesSpaceHook {
         if (context == null || loader == null) return;
         String processName = android.app.Application.getProcessName();
         if (!HOST.equals(processName)) return;
+        appContext = context.getApplicationContext();
         main = HookRuntime.main();
         HandlerThread thread = HookRuntime.thread("O2O-MyDevicesHook");
         worker = new Handler(thread.getLooper());
@@ -227,6 +230,7 @@ public final class MyDevicesSpaceHook {
     private static volatile Object capturedObserver;
     private static volatile Method observerOnAdd;
     private static volatile Method observerOnUpdated;
+    private static volatile Method observerOnRemoved;
     private static volatile boolean observerAddedDevice;
     private static volatile String lastObserverDeviceId = "";
 
@@ -237,6 +241,9 @@ public final class MyDevicesSpaceHook {
 
             observerOnAdd = obsCls.getMethod("onDeviceAdd", String.class);
             observerOnUpdated = obsCls.getMethod("onDeviceUpdated", String.class);
+            try {
+                observerOnRemoved = obsCls.getMethod("onDeviceRemoved", String.class, boolean.class, String.class);
+            } catch (NoSuchMethodException ignored) { }
 
             Method addObs = agentCls.getDeclaredMethod("addDeviceObserver", String.class, obsCls);
             XposedBridge.hookMethod(addObs, new XC_MethodHook() {
@@ -250,6 +257,20 @@ public final class MyDevicesSpaceHook {
                     }
                 }
             });
+
+            // Hook removeDeviceObserver to prevent our virtual device from being removed
+            try {
+                Method removeObs = agentCls.getDeclaredMethod("removeDeviceObserver", String.class);
+                XposedBridge.hookMethod(removeObs, new XC_MethodHook() {
+                    @Override
+                    protected void beforeHookedMethod(MethodHookParam param) {
+                        if (SELF_PKG.equals(param.args[0])) {
+                            param.setResult(null);
+                            HookRuntime.log("MYDEVICES_OBSERVER_REMOVE_BLOCKED");
+                        }
+                    }
+                });
+            } catch (NoSuchMethodException ignored) { }
             HookRuntime.log("MYDEVICES_OBSERVER_HOOK_INSTALLED");
             return true;
         } catch (Throwable failure) {
@@ -354,8 +375,17 @@ public final class MyDevicesSpaceHook {
         boolean charging = snap.getBoolean("charging", false);
         String model = snap.getString("modelId", "OB19B1");
         String deviceType = BandCatalog.spaceType(model);
-        String iconUri = "android.resource://" + SELF_PKG + "/drawable/"
-                + BandCatalog.deviceImage(model);
+        // Use content URI from DeviceImageStore — the device space can read this
+        // via our exported DeviceCardProvider.openFile(). Resource URIs from our
+        // package are not accessible to the device space process.
+        String iconUri = "";
+        if (appContext != null) {
+            iconUri = DeviceImageStore.uri(appContext);
+        }
+        if (iconUri.isEmpty()) {
+            iconUri = "android.resource://" + SELF_PKG + "/drawable/"
+                    + BandCatalog.deviceImage(model);
+        }
 
         long ts = System.currentTimeMillis();
         String connectState = connected ? "CONNECTED" : "DISCONNECTED";
