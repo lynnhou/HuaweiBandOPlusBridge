@@ -20,8 +20,8 @@ tools/protoc/
 **/build/
 **/.gradle/
 
-# Prebuilt APKs are produced by CI, not committed
-/release/*.apk
+# CI/downloaded artifacts are never committed
+/release/
 
 # legacy prebuilt apk at repo root
 /HuaweiBandOPlusBridge.apk

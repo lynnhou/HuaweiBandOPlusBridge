@@ -125,12 +125,18 @@ public final class OpenMeteoWeather {
             }
         }
 
+        // Huawei firmwares only render the multi-day page when the forecast packet carries
+        // exactly 24 hourly rows and 8 daily rows (GB WeatherPackets.MAX_HOURS/MAX_DAYS,
+        // Gadgetbridge issue 6973). Do NOT cap the API with forecast_hours: that returns just
+        // the first 24 hours of the day, and after skipping past ones we would end up with
+        // fewer than 24 rows, which makes the band discard the whole forecast. Ask for the
+        // full 8 days of hourly data and take the next 24 hours from "now".
         String url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon
                 + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,"
                 + "wind_speed_10m,wind_direction_10m"
                 + "&hourly=temperature_2m,weather_code,precipitation_probability"
                 + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset"
-                + "&timezone=auto&forecast_days=7&forecast_hours=24";
+                + "&timezone=auto&forecast_days=8";
         JSONObject raw = new JSONObject(get(url));
         JSONObject payload = convert(raw, city);
         if (payload == null) return;
@@ -197,7 +203,8 @@ public final class OpenMeteoWeather {
             JSONArray dSet = dailyIn.optJSONArray("sunset");
             JSONArray daily = new JSONArray();
             if (dTime != null) {
-                for (int i = 0; i < dTime.length() && i < 7; i++) {
+                // 8 days (today + 7) is what the band needs; WeatherSync pads to exactly 8.
+                for (int i = 0; i < dTime.length() && i < 8; i++) {
                     long t = LocalDate.parse(dTime.getString(i)).atStartOfDay(zone).toEpochSecond();
                     JSONObject d = new JSONObject();
                     d.put("t", t);

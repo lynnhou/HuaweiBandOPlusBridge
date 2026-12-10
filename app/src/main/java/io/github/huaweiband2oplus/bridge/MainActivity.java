@@ -8,12 +8,14 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.Settings;
-import android.text.InputType;
+import android.util.TypedValue;
+import android.view.GestureDetector;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -21,9 +23,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.widget.SwitchCompat;
 import androidx.core.app.ActivityCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -34,11 +38,14 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import java.util.ArrayList;
 import java.util.List;
 
-import io.github.bandbridge.core.BandSession;
 import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
 import io.github.huaweiband2oplus.bridge.oppo.data.ModuleReceiptStore;
 
-/** Permission gate, service control, visual status dashboard and environment diagnostics. */
+/**
+ * Permission gate, service control, visual status dashboard, environment diagnostics and
+ * the 1.2.0 interaction layer: directional page slides, horizontal swipe navigation,
+ * Android predictive back, a collapsing pinned header and a scroll-reactive bottom bar.
+ */
 public class MainActivity extends AppCompatActivity {
     private static final int PERMISSION_REQUEST = 1001;
     private static final String HUAWEI_HEALTH = "com.huawei.health";
@@ -48,28 +55,40 @@ public class MainActivity extends AppCompatActivity {
     private static final int STATE_WARN = 1;
     private static final int STATE_OFF = 2;
 
-    private static final int TAB_HOME = 0;
-    private static final int TAB_CONNECT = 1;
-    private static final int TAB_DATA = 2;
-    private static final int TAB_ABOUT = 3;
+    private static final int PAGE_HOME = 0;
+    private static final int PAGE_CONNECT = 1;
+    private static final int PAGE_DATA = 2;
+    private static final int PAGE_ABOUT = 3;
+    private static final int PAGE_LOGS = 4;
+    private static final int PAGE_ROOT = 5;
 
     private View headerView;
-    private View contentRoot;
+    private View headerTagline;
+    private View navFrame;
+    private View pages;
     private ScrollView rootScroll;
     private TextView headerTitle;
     private TextView headerSubtitle;
+
     private View sectionStatus;
+    private View sectionGuide;
     private View sectionControls;
     private View sectionAlarm;
     private View sectionLinked;
+    private View sectionHealth;
     private View sectionDiag;
-    private View sectionGuide;
     private View sectionAbout;
+    private View sectionLogs;
+    private View sectionRoot;
+
     private View tabHome;
     private View tabConnect;
     private View tabData;
     private View tabAbout;
-    private int currentTab = TAB_HOME;
+
+    private int currentPage = PAGE_HOME;
+    /** Main tab to return to when leaving a sub-page (logs / root). */
+    private int lastMainPage = PAGE_HOME;
 
     private TextView statusChip;
     private TextView statusHeadline;
@@ -81,20 +100,37 @@ public class MainActivity extends AppCompatActivity {
     private TextView metricPending;
     private TextView metricLast;
     private TextView alarmStatus;
-    private TextView switchSleep;
-    private TextView switchNotifyBuffer;
-    private TextView btnDnd;
+    private TextView rootStatus;
     private TextView startButton;
     private LinearLayout diagContainer;
+    private LinearLayout logContainer;
+
     /** Null until the (off-main-thread) su probe finishes. Never block the UI on Root. */
     private Boolean rootAvailable;
+
+    /** Row state refreshers, guarded by {@link #suppressRowEvents} during refresh(). */
+    private final List<Runnable> rowRefreshers = new ArrayList<>();
+    private boolean suppressRowEvents;
+
+    private int headerTopPadding;
+    private float collapseProgress = -1f;
+    private boolean navHidden;
+
+    private interface BoolGetter { boolean get(); }
+    private interface BoolSetter { void set(boolean value); }
+    private interface RowAction { void run(); }
+    private interface RootAction { void run(RootEnhancer.Callback callback); }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         bindViews();
         setupImmersive();
+        buildRows();
         setupButtons();
+        setupScrollEffects();
+        setupGestures();
+        setupPredictiveBack();
         refresh();
         RootEnhancer.probeAsync((root, lines) -> runOnUiThread(() -> {
             rootAvailable = root;
@@ -115,25 +151,29 @@ public class MainActivity extends AppCompatActivity {
 
     private void bindViews() {
         headerView = findViewById(R.id.header_view);
-        contentRoot = findViewById(R.id.content_root);
-        rootScroll = findViewById(R.id.root_scroll);
+        headerTagline = findViewById(R.id.header_tagline);
         headerTitle = findViewById(R.id.header_title);
         headerSubtitle = findViewById(R.id.header_subtitle);
+        navFrame = findViewById(R.id.nav_frame);
+        pages = findViewById(R.id.pages);
+        rootScroll = findViewById(R.id.root_scroll);
+
         sectionStatus = findViewById(R.id.section_status);
+        sectionGuide = findViewById(R.id.section_guide);
         sectionControls = findViewById(R.id.section_controls);
         sectionAlarm = findViewById(R.id.section_alarm);
         sectionLinked = findViewById(R.id.section_linked);
+        sectionHealth = findViewById(R.id.section_health);
         sectionDiag = findViewById(R.id.section_diag);
-        sectionGuide = findViewById(R.id.section_guide);
         sectionAbout = findViewById(R.id.section_about);
+        sectionLogs = findViewById(R.id.section_logs);
+        sectionRoot = findViewById(R.id.section_root);
+
         tabHome = findViewById(R.id.tab_home);
         tabConnect = findViewById(R.id.tab_connect);
         tabData = findViewById(R.id.tab_data);
         tabAbout = findViewById(R.id.tab_about);
-        alarmStatus = findViewById(R.id.alarm_status);
-        switchSleep = findViewById(R.id.switch_sleep);
-        switchNotifyBuffer = findViewById(R.id.switch_notify_buffer);
-        btnDnd = findViewById(R.id.btn_dnd);
+
         statusChip = findViewById(R.id.status_chip);
         statusHeadline = findViewById(R.id.status_headline);
         deviceName = findViewById(R.id.device_name);
@@ -143,14 +183,17 @@ public class MainActivity extends AppCompatActivity {
         metricNights = findViewById(R.id.metric_nights);
         metricPending = findViewById(R.id.metric_pending);
         metricLast = findViewById(R.id.metric_last);
+        alarmStatus = findViewById(R.id.alarm_status);
+        rootStatus = findViewById(R.id.root_status);
         startButton = findViewById(R.id.btn_start);
         diagContainer = findViewById(R.id.diag_container);
+        logContainer = findViewById(R.id.log_container);
     }
 
     /**
      * Edge-to-edge with a transparent status bar. The top inset (status bar + display
-     * cutout) is added to the blue header so the centred camera never covers the
-     * title; the bottom inset is added to the scrolling content.
+     * cutout) is added to the pinned blue header so the centred camera never covers the
+     * title; the bottom inset is added to the floating nav so it clears the gesture bar.
      */
     private void setupImmersive() {
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
@@ -160,29 +203,214 @@ public class MainActivity extends AppCompatActivity {
             controller.setAppearanceLightStatusBars(false);   // white icons on blue header
             controller.setAppearanceLightNavigationBars(true); // dark icons on light content
         }
-        final int headerPadTop = dp(20);
-        final int headerPadBottom = dp(24);
-        final int contentPadBottom = dp(32);
+        headerTopPadding = dp(24);
         ViewCompat.setOnApplyWindowInsetsListener(headerView, (v, insets) -> {
             Insets bars = insets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
-            v.setPadding(v.getPaddingLeft(), bars.top + headerPadTop,
-                    v.getPaddingRight(), headerPadBottom);
+            headerTopPadding = bars.top + dp(20);
+            v.setPadding(headerSidePadding(), headerTopPadding,
+                    headerSidePadding(), headerBottomPadding());
             return insets;
         });
-        ViewCompat.setOnApplyWindowInsetsListener(contentRoot, (v, insets) -> {
-            Insets bars = insets.getInsets(
-                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+        ViewCompat.setOnApplyWindowInsetsListener(navFrame, (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
             v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(),
-                    bars.bottom + contentPadBottom);
+                    bars.bottom + dp(10));
             return insets;
         });
-        ViewCompat.requestApplyInsets(contentRoot);
+        ViewCompat.requestApplyInsets(headerView);
+        ViewCompat.requestApplyInsets(navFrame);
     }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
+
+    private int headerSidePadding() {
+        return dp(22) + Math.round(dp(12) * collapseProgress);
+    }
+
+    private int headerBottomPadding() {
+        return Math.round(dp(24) - dp(14) * collapseProgress);
+    }
+
+    // ---------------------------------------------------------------------
+    // ColorOS-style settings rows
+    // ---------------------------------------------------------------------
+
+    /** Adds one row: a real SwitchCompat, or a chevron row that performs an action. */
+    private void addRow(LinearLayout host, int icon, String title, String desc,
+                        boolean asSwitch, BoolGetter getter, BoolSetter setter, RowAction action) {
+        View row = LayoutInflater.from(this).inflate(R.layout.settings_row, host, false);
+        ((ImageView) row.findViewById(R.id.row_icon)).setImageResource(icon);
+        ((TextView) row.findViewById(R.id.row_title)).setText(title);
+        ((TextView) row.findViewById(R.id.row_desc)).setText(desc);
+        SwitchCompat sw = row.findViewById(R.id.row_switch);
+        View arrow = row.findViewById(R.id.row_arrow);
+
+        if (asSwitch) {
+            sw.setVisibility(View.VISIBLE);
+            arrow.setVisibility(View.GONE);
+            sw.setChecked(getter != null && getter.get());
+            sw.setOnCheckedChangeListener((button, checked) -> {
+                if (suppressRowEvents) return;
+                if (setter != null) setter.set(checked);
+                refresh();
+            });
+            row.setOnClickListener(v -> { if (!suppressRowEvents) sw.toggle(); });
+            if (getter != null) rowRefreshers.add(() -> sw.setChecked(getter.get()));
+        } else {
+            sw.setVisibility(View.GONE);
+            arrow.setVisibility(View.VISIBLE);
+            row.setOnClickListener(v -> { if (action != null) action.run(); });
+        }
+        host.addView(row);
+        addDivider(host);
+    }
+
+    private void addDivider(LinearLayout host) {
+        View line = new View(this);
+        line.setBackgroundColor(getResources().getColor(R.color.divider));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        lp.setMargins(dp(52), 0, 0, 0);
+        host.addView(line, lp);
+    }
+
+    private boolean batteryWhitelisted() {
+        try {
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private void buildRows() {
+        rowRefreshers.clear();
+
+        // --- connection control: every capability is a switch-style row ---
+        LinearLayout connect = findViewById(R.id.rows_connect);
+        addRow(connect, R.drawable.ic_battery,
+                getString(R.string.row_battery), getString(R.string.row_battery_desc),
+                true, this::batteryWhitelisted, v -> openBatteryWhitelist(), null);
+        addRow(connect, R.drawable.ic_bell,
+                getString(R.string.row_notify), getString(R.string.row_notify_desc),
+                true, this::notificationAccessEnabled, v -> openNotificationAccess(), null);
+        addRow(connect, R.drawable.ic_shield,
+                getString(R.string.row_root_entry), getString(R.string.row_root_entry_desc),
+                false, null, null, () -> selectPage(PAGE_ROOT, true));
+
+        // --- alarm interconnection: realtime mirror, no editor ---
+        LinearLayout alarm = findViewById(R.id.rows_alarm);
+        addRow(alarm, R.drawable.ic_clock,
+                getString(R.string.alarm_mirror), getString(R.string.alarm_mirror_desc),
+                true, () -> BridgePrefs.alarmMirror(this), v -> {
+                    BridgePrefs.setAlarmMirror(this, v);
+                    if (v) AlarmBridge.syncNow(this);
+                }, null);
+        addRow(alarm, R.drawable.ic_link,
+                getString(R.string.alarm_sync_now), getString(R.string.alarm_sync_now_desc),
+                false, null, null, () -> {
+                    AlarmBridge.syncNow(this);
+                    Toast.makeText(this, R.string.alarm_sync_triggered, Toast.LENGTH_SHORT).show();
+                });
+        addRow(alarm, R.drawable.ic_info,
+                getString(R.string.alarm_read_only), getString(R.string.alarm_read_only_desc),
+                false, null, null, () -> readAlarms(true));
+
+        // --- the three linked capabilities, now real ColorOS switches ---
+        LinearLayout linked = findViewById(R.id.rows_linked);
+        addRow(linked, R.drawable.ic_moon,
+                getString(R.string.linked_sleep_title), getString(R.string.linked_sleep_desc),
+                true, () -> BridgePrefs.sleepAutomation(this),
+                v -> BridgePrefs.setSleepAutomation(this, v), null);
+        addRow(linked, R.drawable.ic_bell,
+                getString(R.string.linked_buffer_title), getString(R.string.linked_buffer_desc),
+                true, () -> BridgePrefs.notifyBuffer(this),
+                v -> BridgePrefs.setNotifyBuffer(this, v), null);
+        addRow(linked, R.drawable.ic_shield,
+                getString(R.string.linked_dnd_title), getString(R.string.linked_dnd_desc),
+                true, this::dndAccessGranted, v -> openDndAccess(), null);
+
+        // --- software-side health switches (mimics Huawei Health on every connect) ---
+        LinearLayout health = findViewById(R.id.rows_health);
+        addRow(health, R.drawable.ic_pulse,
+                getString(R.string.health_stress), getString(R.string.health_stress_desc),
+                true, () -> BridgePrefs.stressSwitch(this), v -> {
+                    BridgePrefs.setStressSwitch(this, v);
+                    applyHealth(0, v);
+                }, null);
+        addRow(health, R.drawable.ic_health,
+                getString(R.string.health_sensors), getString(R.string.health_sensors_desc),
+                true, () -> BridgePrefs.healthSensors(this), v -> {
+                    BridgePrefs.setHealthSensors(this, v);
+                    applyHealth(1, v);
+                }, null);
+        addRow(health, R.drawable.ic_device,
+                getString(R.string.health_features), getString(R.string.health_features_desc),
+                true, () -> BridgePrefs.healthFeatures(this), v -> {
+                    BridgePrefs.setHealthFeatures(this, v);
+                    applyHealth(2, v);
+                }, null);
+
+        buildRootRows();
+    }
+
+    private void buildRootRows() {
+        LinearLayout host = findViewById(R.id.root_container);
+        addRow(host, R.drawable.ic_shield,
+                getString(R.string.root_act_setup), getString(R.string.root_act_setup_desc),
+                false, null, null,
+                () -> runRootAction(cb -> RootEnhancer.setupAsync(this, cb)));
+        addRow(host, R.drawable.ic_link,
+                getString(R.string.root_act_freeze), getString(R.string.root_act_freeze_desc),
+                false, null, null,
+                () -> runRootAction(cb -> RootEnhancer.freezeHuaweiAsync(cb)));
+        addRow(host, R.drawable.ic_warn,
+                getString(R.string.root_act_uninstall), getString(R.string.root_act_uninstall_desc),
+                false, null, null, this::confirmUninstallHuawei);
+        addRow(host, R.drawable.ic_check,
+                getString(R.string.root_act_restore), getString(R.string.root_act_restore_desc),
+                false, null, null,
+                () -> runRootAction(cb -> RootEnhancer.restoreHuaweiAsync(cb)));
+        addRow(host, R.drawable.ic_health,
+                getString(R.string.root_act_restart), getString(R.string.root_act_restart_desc),
+                false, null, null,
+                () -> runRootAction(cb -> RootEnhancer.restartHealthAsync(this, cb)));
+        addRow(host, R.drawable.ic_device_main,
+                getString(R.string.root_act_cards), getString(R.string.root_act_cards_desc),
+                false, null, null,
+                () -> runRootAction(cb -> RootEnhancer.refreshDeviceCardsAsync(this, cb)));
+        addRow(host, R.drawable.ic_pulse,
+                getString(R.string.root_act_calibrate), getString(R.string.root_act_calibrate_desc),
+                false, null, null, this::runCalibration);
+        addRow(host, R.drawable.ic_clock,
+                getString(R.string.root_act_alarm), getString(R.string.root_act_alarm_desc),
+                false, null, null, () -> {
+                    AlarmBridge.syncNow(this);
+                    Toast.makeText(this, R.string.alarm_sync_triggered, Toast.LENGTH_SHORT).show();
+                });
+    }
+
+    /** Off-thread so a BLE write can never stall the UI. */
+    private void applyHealth(int which, boolean enabled) {
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            boolean sent = BandSyncService.sendHealthSwitch(app, which, enabled);
+            runOnUiThread(() -> {
+                if (sent) return;
+                int message = !BandSyncService.isConnected()
+                        ? R.string.health_switch_pending
+                        : (which == 0 ? R.string.root_stress_no_calib : R.string.health_switch_failed);
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            });
+        }, "o2o-health-switch").start();
+    }
+
+    // ---------------------------------------------------------------------
+    // Navigation, animation, gestures and predictive back
+    // ---------------------------------------------------------------------
 
     private void setupButtons() {
         startButton.setOnClickListener(v -> {
@@ -195,94 +423,92 @@ public class MainActivity extends AppCompatActivity {
                 startBandService();
             }
         });
-        findViewById(R.id.btn_battery).setOnClickListener(v -> openBatteryWhitelist());
-        findViewById(R.id.btn_root).setOnClickListener(v -> showRootDialog());
-        findViewById(R.id.btn_notify).setOnClickListener(v -> openNotificationAccess());
-        findViewById(R.id.btn_find_test).setOnClickListener(v -> {
-            FindPhoneBridge.start(this);
-            Toast.makeText(this, "已触发手机响铃，点通知里的「停止」可关闭", Toast.LENGTH_LONG).show();
-        });
-        findViewById(R.id.btn_linked).setOnClickListener(v -> showLinkedDialog());
-        findViewById(R.id.btn_alarm_read).setOnClickListener(v -> readAlarms(true));
-        findViewById(R.id.btn_alarm_write).setOnClickListener(v -> editAlarms());
-        switchSleep.setOnClickListener(v -> {
-            BridgePrefs.setSleepAutomation(this, !BridgePrefs.sleepAutomation(this));
-            refresh();
-        });
-        switchNotifyBuffer.setOnClickListener(v -> {
-            BridgePrefs.setNotifyBuffer(this, !BridgePrefs.notifyBuffer(this));
-            refresh();
-        });
-        btnDnd.setOnClickListener(v -> openDndAccess());
         findViewById(R.id.about_repo).setOnClickListener(v -> openRepository());
+        findViewById(R.id.section_metrics).setOnClickListener(v -> selectPage(PAGE_LOGS, true));
+        findViewById(R.id.btn_logs).setOnClickListener(v -> selectPage(PAGE_LOGS, true));
+        findViewById(R.id.btn_log_clear).setOnClickListener(v -> confirmClearLogs());
 
-        tabHome.setOnClickListener(v -> selectTab(TAB_HOME));
-        tabConnect.setOnClickListener(v -> selectTab(TAB_CONNECT));
-        tabData.setOnClickListener(v -> selectTab(TAB_DATA));
-        tabAbout.setOnClickListener(v -> selectTab(TAB_ABOUT));
-        selectTab(TAB_HOME);
+        tabHome.setOnClickListener(v -> selectPage(PAGE_HOME, true));
+        tabConnect.setOnClickListener(v -> selectPage(PAGE_CONNECT, true));
+        tabData.setOnClickListener(v -> selectPage(PAGE_DATA, true));
+        tabAbout.setOnClickListener(v -> selectPage(PAGE_ABOUT, true));
+
+        selectPage(PAGE_HOME, false);
     }
 
-    private void openBatteryWhitelist() {
-        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
-        intent.setData(Uri.parse("package:" + getPackageName()));
-        try { startActivity(intent); }
-        catch (Throwable ignored) {
-            Toast.makeText(this, "请手动将 O2O 加入电池优化白名单", Toast.LENGTH_LONG).show();
+    /**
+     * Directional page transition: going right slides the old page left and the new one
+     * in from the right; going left does the mirror. Sub-pages keep track of their parent
+     * tab so the predictive-back gesture can return there.
+     */
+    private void selectPage(int page, boolean animate) {
+        if (page < PAGE_HOME || page > PAGE_ROOT) return;
+        if ((page == PAGE_LOGS || page == PAGE_ROOT) && currentPage <= PAGE_ABOUT) {
+            lastMainPage = currentPage;
         }
-    }
-
-    private void openNotificationAccess() {
-        try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
-        catch (Throwable ignored) {
-            Toast.makeText(this, "请在系统设置中开启 O2O 的「通知使用权」", Toast.LENGTH_LONG).show();
+        if (!animate || page == currentPage) {
+            applyPage(page);
+            return;
         }
+        int dir = page > currentPage ? 1 : -1;
+        float offset = Math.max(dp(120), rootScroll.getWidth() * 0.28f);
+        pages.animate().cancel();
+        pages.animate()
+                .translationX(-dir * offset)
+                .alpha(0f)
+                .setDuration(130)
+                .withEndAction(() -> {
+                    applyPage(page);
+                    pages.setTranslationX(dir * offset);
+                    pages.setAlpha(0f);
+                    pages.animate().translationX(0f).alpha(1f).setDuration(210).start();
+                })
+                .start();
     }
 
-    private void openDndAccess() {
-        try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); }
-        catch (Throwable ignored) {
-            Toast.makeText(this, "请在系统设置中允许 O2O 修改免打扰", Toast.LENGTH_LONG).show();
-        }
-    }
+    private void applyPage(int page) {
+        currentPage = page;
+        boolean home = page == PAGE_HOME;
+        boolean connect = page == PAGE_CONNECT;
+        sectionStatus.setVisibility(home ? View.VISIBLE : View.GONE);
+        sectionGuide.setVisibility(home ? View.VISIBLE : View.GONE);
+        sectionControls.setVisibility(connect ? View.VISIBLE : View.GONE);
+        sectionAlarm.setVisibility(connect ? View.VISIBLE : View.GONE);
+        sectionLinked.setVisibility(connect ? View.VISIBLE : View.GONE);
+        sectionHealth.setVisibility(connect ? View.VISIBLE : View.GONE);
+        sectionDiag.setVisibility(page == PAGE_DATA ? View.VISIBLE : View.GONE);
+        sectionAbout.setVisibility(page == PAGE_ABOUT ? View.VISIBLE : View.GONE);
+        sectionLogs.setVisibility(page == PAGE_LOGS ? View.VISIBLE : View.GONE);
+        sectionRoot.setVisibility(page == PAGE_ROOT ? View.VISIBLE : View.GONE);
 
-    private void openRepository() {
-        try {
-            startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://github.com/lynnhou/HuaweiBandOPlusBridge")));
-        } catch (Throwable ignored) {
-            Toast.makeText(this, R.string.about_repo, Toast.LENGTH_LONG).show();
-        }
-    }
-
-    /** Liquid-glass section switch: each tab owns one functional group and a dynamic header. */
-    private void selectTab(int tab) {
-        currentTab = tab;
-        sectionStatus.setVisibility(tab == TAB_HOME ? View.VISIBLE : View.GONE);
-        sectionGuide.setVisibility(tab == TAB_HOME ? View.VISIBLE : View.GONE);
-        sectionControls.setVisibility(tab == TAB_CONNECT ? View.VISIBLE : View.GONE);
-        sectionAlarm.setVisibility(tab == TAB_CONNECT ? View.VISIBLE : View.GONE);
-        sectionLinked.setVisibility(tab == TAB_CONNECT ? View.VISIBLE : View.GONE);
-        sectionDiag.setVisibility(tab == TAB_DATA ? View.VISIBLE : View.GONE);
-        sectionAbout.setVisibility(tab == TAB_ABOUT ? View.VISIBLE : View.GONE);
-
-        headerTitle.setText(switch (tab) {
-            case TAB_CONNECT -> R.string.header_connect;
-            case TAB_DATA -> R.string.header_data;
-            case TAB_ABOUT -> R.string.header_about;
+        headerTitle.setText(switch (page) {
+            case PAGE_CONNECT -> R.string.header_connect;
+            case PAGE_DATA -> R.string.header_data;
+            case PAGE_ABOUT -> R.string.header_about;
+            case PAGE_LOGS -> R.string.header_logs;
+            case PAGE_ROOT -> R.string.header_root;
             default -> R.string.header_home;
         });
-        headerSubtitle.setText(switch (tab) {
-            case TAB_CONNECT -> R.string.header_connect_sub;
-            case TAB_DATA -> R.string.header_data_sub;
-            case TAB_ABOUT -> R.string.header_about_sub;
+        headerSubtitle.setText(switch (page) {
+            case PAGE_CONNECT -> R.string.header_connect_sub;
+            case PAGE_DATA -> R.string.header_data_sub;
+            case PAGE_ABOUT -> R.string.header_about_sub;
+            case PAGE_LOGS -> R.string.header_logs_sub;
+            case PAGE_ROOT -> R.string.header_root_sub;
             default -> R.string.header_home_sub;
         });
-        applyTab(tabHome, tab == TAB_HOME);
-        applyTab(tabConnect, tab == TAB_CONNECT);
-        applyTab(tabData, tab == TAB_DATA);
-        applyTab(tabAbout, tab == TAB_ABOUT);
-        if (rootScroll != null) rootScroll.scrollTo(0, 0);
+        applyTab(tabHome, page == PAGE_HOME);
+        applyTab(tabConnect, page == PAGE_CONNECT);
+        applyTab(tabData, page == PAGE_DATA);
+        applyTab(tabAbout, page == PAGE_ABOUT);
+
+        rootScroll.scrollTo(0, 0);
+        collapseProgress = -1f;          // force a fresh collapse measurement
+        applyHeaderCollapse(0);
+        showNav();
+        refresh();
+        if (page == PAGE_LOGS) renderLogs();
+        if (page == PAGE_ROOT) updateRootStatus();
     }
 
     private void applyTab(View tab, boolean selected) {
@@ -292,175 +518,172 @@ public class MainActivity extends AppCompatActivity {
             if (child instanceof TextView) {
                 ((TextView) child).setTextColor(getResources().getColor(selected
                         ? R.color.text_primary : R.color.text_secondary));
+                ((TextView) child).setTypeface(null, selected
+                        ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             }
         }
     }
 
-    // ---------------------------------------------------------------------
-    // Optional Root enhancements. Every action is best-effort and runs off the
-    // main thread; a missing / denied su never affects normal non-root bridging.
-    // ---------------------------------------------------------------------
-
-    private interface RootAction {
-        void run(RootEnhancer.Callback callback);
+    /** Collapsing pinned header + nav bar that hides on scroll-down. */
+    private void setupScrollEffects() {
+        rootScroll.setOnScrollChangeListener((View v, int sx, int sy, int oldX, int oldY) -> {
+            applyHeaderCollapse(sy);
+            int dy = sy - oldY;
+            if (sy <= 4) showNav();
+            else if (dy > 6) hideNav();
+            else if (dy < -6) showNav();
+        });
     }
 
-    /** Root entry is now a two-level menu: each group explains what it actually does. */
-    private void showRootDialog() {
-        CharSequence[] groups = {
-                getString(R.string.root_group_permissions),
-                getString(R.string.root_group_huawei),
-                getString(R.string.root_group_oppo),
-                getString(R.string.root_group_stress),
-                getString(R.string.root_group_alarm)
-        };
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.root_dialog_title)
-                .setMessage(R.string.root_dialog_msg)
-                .setItems(groups, (dialog, which) -> showRootSubmenu(which))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+    /**
+     * Text shrinks from 34sp to 20sp, then holds. The blue block narrows by a fixed
+     * 12dp on each side and loses 14dp of bottom padding over the same range, then holds.
+     */
+    private void applyHeaderCollapse(int scrollY) {
+        float p = Math.min(1f, Math.max(0f, scrollY / (float) dp(130)));
+        if (collapseProgress >= 0f && Math.abs(p - collapseProgress) < 0.004f) return;
+        collapseProgress = p;
+        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34f - 14f * p);
+        headerSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f - 3f * p);
+        headerTagline.setScaleX(1f - 0.14f * p);
+        headerTagline.setScaleY(1f - 0.14f * p);
+        headerTagline.setAlpha(1f - 0.35f * p);
+        headerView.setPadding(headerSidePadding(), headerTopPadding,
+                headerSidePadding(), headerBottomPadding());
     }
 
-    private void showRootSubmenu(int group) {
-        CharSequence[] items = new CharSequence[0];
-        switch (group) {
-            case 0 -> items = new CharSequence[]{
-                    getString(R.string.root_action_setup),
-                    getString(R.string.root_group_battery),
-                    getString(R.string.btn_notify)};
-            case 1 -> items = new CharSequence[]{
-                    getString(R.string.root_action_freeze),
-                    getString(R.string.root_action_uninstall),
-                    getString(R.string.root_action_restore)};
-            case 2 -> items = new CharSequence[]{
-                    getString(R.string.root_action_restart)};
-            case 3 -> items = new CharSequence[]{
-                    getString(R.string.root_action_calibrate),
-                    getString(R.string.root_action_stress_on),
-                    getString(R.string.root_action_stress_off)};
-            case 4 -> items = new CharSequence[]{
-                    getString(R.string.root_action_sync_alarm),
-                    getString(R.string.root_action_read_alarm),
-                    getString(R.string.root_action_write_alarm)};
-            default -> { return; }
-        }
-        final int selected = group;
-        new AlertDialog.Builder(this)
-                .setTitle(switch (group) {
-                    case 0 -> R.string.root_group_permissions;
-                    case 1 -> R.string.root_group_huawei;
-                    case 2 -> R.string.root_group_oppo;
-                    case 3 -> R.string.root_group_stress;
-                    default -> R.string.root_group_alarm;
-                })
-                .setItems(items, (dialog, which) -> {
-                    switch (selected) {
-                        case 0 -> {
-                            if (which == 0) runRootAction(cb -> RootEnhancer.setupAsync(this, cb));
-                            else if (which == 1) openBatteryWhitelist();
-                            else openNotificationAccess();
+    private void hideNav() {
+        if (navHidden) return;
+        navHidden = true;
+        navFrame.animate().cancel();
+        navFrame.animate().translationY(navFrame.getHeight() + dp(24)).setDuration(180).start();
+    }
+
+    private void showNav() {
+        if (!navHidden) return;
+        navHidden = false;
+        navFrame.animate().cancel();
+        navFrame.animate().translationY(0f).setDuration(180).start();
+    }
+
+    /** Horizontal fling switches pages; purely vertical scrolling is left to ScrollView. */
+    private void setupGestures() {
+        final GestureDetector detector = new GestureDetector(this,
+                new GestureDetector.SimpleOnGestureListener() {
+                    @Override public boolean onDown(MotionEvent e) { return true; }
+
+                    @Override public boolean onFling(MotionEvent e1, MotionEvent e2,
+                                                    float velocityX, float velocityY) {
+                        if (e1 == null || e2 == null) return false;
+                        float dx = e2.getX() - e1.getX();
+                        float dy = e2.getY() - e1.getY();
+                        if (Math.abs(dx) < dp(80) || Math.abs(dx) < Math.abs(dy) * 1.3f) return false;
+                        if (currentPage == PAGE_LOGS || currentPage == PAGE_ROOT) {
+                            if (dx > 0) { selectPage(lastMainPage, true); return true; }
+                            return false;
                         }
-                        case 1 -> {
-                            if (which == 0) runRootAction(cb -> RootEnhancer.freezeHuaweiAsync(cb));
-                            else if (which == 1) confirmUninstallHuawei();
-                            else runRootAction(cb -> RootEnhancer.restoreHuaweiAsync(cb));
-                        }
-                        case 2 -> runRootAction(cb -> RootEnhancer.restartHealthAsync(this, cb));
-                        case 3 -> {
-                            if (which == 0) runCalibration();
-                            else setStressEnabled(which == 1);
-                        }
-                        case 4 -> {
-                            if (which == 0) {
-                                AlarmBridge.syncNow(this);
-                                Toast.makeText(this, R.string.root_action_sync_alarm, Toast.LENGTH_SHORT).show();
-                            } else if (which == 1) readAlarms(true);
-                            else editAlarms();
-                        }
-                        default -> { }
+                        int target = dx < 0
+                                ? (currentPage < PAGE_ABOUT ? currentPage + 1 : PAGE_HOME)
+                                : (currentPage > PAGE_HOME ? currentPage - 1 : PAGE_ABOUT);
+                        if (target == currentPage) return false;
+                        selectPage(target, true);
+                        return true;
                     }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+                });
+        // Returning false lets the ScrollView keep normal vertical scrolling.
+        rootScroll.setOnTouchListener((v, event) -> {
+            detector.onTouchEvent(event);
+            return false;
+        });
     }
 
-    /** Send the real Huawei 0x20/0x09 switch, not just a preference flag. */
-    private void setStressEnabled(boolean enabled) {
-        new Thread(() -> {
-            BandSession s = BandSyncService.session();
-            boolean ok = s != null && s.setStressEnabled(enabled);
-            if (ok) BridgePrefs.setStressSwitch(this, enabled);
-            int message = ok ? (enabled ? R.string.root_stress_on_done : R.string.root_stress_off_done)
-                    : (enabled ? R.string.root_stress_no_calib : R.string.calibration_unavailable);
-            runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
-        }, "o2o-stress-switch").start();
+    /** Android 13+ predictive back: sub-page -> parent tab, other tabs -> home, home -> exit. */
+    private void setupPredictiveBack() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override public void handleOnBackPressed() {
+                if (currentPage == PAGE_LOGS || currentPage == PAGE_ROOT) {
+                    selectPage(lastMainPage, true);
+                } else if (currentPage != PAGE_HOME) {
+                    selectPage(PAGE_HOME, true);
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                }
+            }
+        });
     }
 
-    private void readAlarms(boolean showToast) {
-        new Thread(() -> {
-            AlarmBridge.Result result = AlarmBridge.read(this);
-            runOnUiThread(() -> {
-                if (showToast) Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
-                refresh();
-            });
-        }, "o2o-alarm-read").start();
+    // ---------------------------------------------------------------------
+    // Timeline log page
+    // ---------------------------------------------------------------------
+
+    private void renderLogs() {
+        logContainer.removeAllViews();
+        List<SyncLog.Entry> entries = SyncLog.read(this);
+        if (entries.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText(R.string.logs_empty);
+            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            empty.setTextColor(getResources().getColor(R.color.text_secondary));
+            empty.setPadding(0, dp(14), 0, dp(14));
+            empty.setLineSpacing(dp(3), 1f);
+            logContainer.addView(empty);
+            return;
+        }
+        LayoutInflater inflater = LayoutInflater.from(this);
+        for (SyncLog.Entry e : entries) {
+            View row = inflater.inflate(R.layout.log_row, logContainer, false);
+            ((TextView) row.findViewById(R.id.log_time)).setText(e.timeLabel());
+            ((TextView) row.findViewById(R.id.log_kind)).setText(kindLabel(e.kind));
+            ((TextView) row.findViewById(R.id.log_text)).setText(e.text);
+            logContainer.addView(row);
+        }
     }
 
-    private void writeAlarms(String json) {
-        new Thread(() -> {
-            AlarmBridge.Result result = AlarmBridge.write(this, json);
-            runOnUiThread(() -> {
-                Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
-                refresh();
-            });
-        }, "o2o-alarm-write").start();
-    }
-
-    private void editAlarms() {
-        String json = BridgePrefs.alarms(this);
-        if (json.isEmpty() || !json.trim().startsWith("{")) json = AlarmBridge.defaults();
-        EditText input = new EditText(this);
-        input.setText(json);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        input.setMinLines(12);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.alarm_editor_title)
-                .setMessage(R.string.alarm_editor_hint)
-                .setView(input)
-                .setPositiveButton(R.string.alarm_write,
-                        (d, w) -> writeAlarms(input.getText().toString()))
-                .setNeutralButton(R.string.alarm_read, (d, w) -> readAlarms(true))
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
-    private void showLinkedDialog() {
-        CharSequence[] items = {
-                getString(BridgePrefs.sleepAutomation(this)
-                        ? R.string.sleep_automation_on : R.string.sleep_automation_off),
-                getString(BridgePrefs.notifyBuffer(this)
-                        ? R.string.notify_buffer_on : R.string.notify_buffer_off),
-                getString(dndAccessGranted() ? R.string.dnd_access_on : R.string.dnd_access_off)
+    private String kindLabel(String kind) {
+        if (kind == null) return getString(R.string.log_kind_app);
+        return switch (kind) {
+            case "app" -> getString(R.string.log_kind_app);
+            case "service" -> getString(R.string.log_kind_service);
+            case "state" -> getString(R.string.log_kind_state);
+            case "sync" -> getString(R.string.log_kind_sync);
+            case "weather" -> getString(R.string.log_kind_weather);
+            case "alarm" -> getString(R.string.log_kind_alarm);
+            case "health" -> getString(R.string.log_kind_health);
+            case "hwauth" -> getString(R.string.log_kind_hwauth);
+            case "hwinit" -> getString(R.string.log_kind_hwinit);
+            case "hwhealth" -> getString(R.string.log_kind_hwhealth);
+            case "hwalarm" -> getString(R.string.log_kind_hwalarm);
+            case "hwweather" -> getString(R.string.log_kind_hwweather);
+            case "hwtru" -> getString(R.string.log_kind_hwtru);
+            default -> kind;
         };
+    }
+
+    private void confirmClearLogs() {
         new AlertDialog.Builder(this)
-                .setTitle(R.string.btn_linked)
-                .setItems(items, (dialog, which) -> {
-                    if (which == 0) BridgePrefs.setSleepAutomation(this, !BridgePrefs.sleepAutomation(this));
-                    else if (which == 1) BridgePrefs.setNotifyBuffer(this, !BridgePrefs.notifyBuffer(this));
-                    else openDndAccess();
-                    refresh();
+                .setTitle(R.string.logs_title)
+                .setMessage(R.string.logs_hint)
+                .setPositiveButton(R.string.logs_clear, (d, w) -> {
+                    SyncLog.clear(this);
+                    renderLogs();
+                    Toast.makeText(this, R.string.logs_cleared, Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
-    private boolean dndAccessGranted() {
-        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        return nm != null && nm.isNotificationPolicyAccessGranted();
+    // ---------------------------------------------------------------------
+    // Root actions (every row runs a real command and shows its output)
+    // ---------------------------------------------------------------------
+
+    private void updateRootStatus() {
+        if (rootStatus == null) return;
+        rootStatus.setText(rootAvailable == null ? R.string.root_page_hint
+                : (Boolean.TRUE.equals(rootAvailable)
+                        ? R.string.root_status_on : R.string.root_status_off));
     }
 
-    /** 60 s on-band stress calibration. Progress is published to the status bar by the service. */
     private void runCalibration() {
         boolean started = BandSyncService.calibrateStress();
         Toast.makeText(this, started
@@ -498,13 +721,56 @@ public class MainActivity extends AppCompatActivity {
         }));
     }
 
+    private void readAlarms(boolean showToast) {
+        new Thread(() -> {
+            AlarmBridge.Result result = AlarmBridge.read(this);
+            runOnUiThread(() -> {
+                if (showToast) Toast.makeText(this, result.message, Toast.LENGTH_LONG).show();
+                refresh();
+            });
+        }, "o2o-alarm-read").start();
+    }
+
+    // ---------------------------------------------------------------------
+    // Permissions and service control
+    // ---------------------------------------------------------------------
+
+    private void openBatteryWhitelist() {
+        Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+        intent.setData(Uri.parse("package:" + getPackageName()));
+        try { startActivity(intent); }
+        catch (Throwable ignored) {
+            Toast.makeText(this, "请手动将 O2O 加入电池优化白名单", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openNotificationAccess() {
+        try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)); }
+        catch (Throwable ignored) {
+            Toast.makeText(this, "请在系统设置中开启 O2O 的「通知使用权」", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openDndAccess() {
+        try { startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)); }
+        catch (Throwable ignored) {
+            Toast.makeText(this, "请在系统设置中允许 O2O 修改免打扰", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void openRepository() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://github.com/lynnhou/HuaweiBandOPlusBridge")));
+        } catch (Throwable ignored) {
+            Toast.makeText(this, R.string.about_repo, Toast.LENGTH_LONG).show();
+        }
+    }
+
     /**
      * Only the Bluetooth runtime permissions are a hard gate. Location is NOT required on
      * Android 12+ ({@code BLUETOOTH_SCAN} declares neverForLocation), and POST_NOTIFICATIONS
      * only affects the status notification's visibility - neither should block connecting.
-     * ColourOS keeps "Nearby devices" and "Location" as separate toggles; the old gate asked
-     * for all four at once and printed a misleading "needs Bluetooth and location" toast even
-     * when the user had already granted everything relevant.
      */
     private static String[] requiredPermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -587,6 +853,11 @@ public class MainActivity extends AppCompatActivity {
         refresh();
     }
 
+    private boolean dndAccessGranted() {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        return nm != null && nm.isNotificationPolicyAccessGranted();
+    }
+
     // ---------------------------------------------------------------------
     // Visual dashboard
     // ---------------------------------------------------------------------
@@ -633,20 +904,23 @@ public class MainActivity extends AppCompatActivity {
         String nextAlarm = BridgePrefs.nextAlarm(this);
         String storedAlarms = BridgePrefs.alarms(this);
         if (!nextAlarm.isEmpty() && !"系统暂无闹钟".equals(nextAlarm)) {
-            alarmStatus.setText(getString(R.string.diag_alarm_next, nextAlarm));
+            alarmStatus.setText(getString(R.string.diag_alarm_next, nextAlarm) + "\n"
+                    + getString(R.string.alarm_section_hint));
         } else if (storedAlarms.isEmpty()) {
-            alarmStatus.setText(R.string.diag_alarm_none);
+            alarmStatus.setText(getString(R.string.diag_alarm_none) + "\n"
+                    + getString(R.string.alarm_section_hint));
         } else {
             alarmStatus.setText(getString(R.string.section_alarm) + " · "
-                    + getString(R.string.alarm_read_done));
+                    + getString(R.string.alarm_read_done) + "\n"
+                    + getString(R.string.alarm_section_hint));
         }
-        switchSleep.setText(BridgePrefs.sleepAutomation(this)
-                ? R.string.sleep_automation_on : R.string.sleep_automation_off);
-        switchNotifyBuffer.setText(BridgePrefs.notifyBuffer(this)
-                ? R.string.notify_buffer_on : R.string.notify_buffer_off);
-        btnDnd.setText(dndAccessGranted() ? R.string.dnd_access_on : R.string.dnd_access_off);
+
+        suppressRowEvents = true;
+        for (Runnable refresher : rowRefreshers) refresher.run();
+        suppressRowEvents = false;
 
         renderDiagnostics();
+        updateRootStatus();
     }
 
     private void applyChip(TextView chip, int state) {
@@ -816,13 +1090,22 @@ public class MainActivity extends AppCompatActivity {
 
         // Alarm mirroring: phone clock's next alarm and the band list we last wrote.
         String next = BridgePrefs.nextAlarm(this);
-        boolean alarmReady = !BridgePrefs.alarms(this).isEmpty()
+        boolean alarmReady = BridgePrefs.alarmMirror(this)
+                && !BridgePrefs.alarms(this).isEmpty()
                 && !next.isEmpty() && !"系统暂无闹钟".equals(next);
         rows.add(new DiagRow(alarmReady ? STATE_OK : STATE_OFF, R.drawable.ic_clock,
                 getString(R.string.diag_alarm),
                 alarmReady ? getString(R.string.diag_alarm_next, next)
                         : getString(R.string.diag_alarm_none),
                 chipText(alarmReady ? STATE_OK : STATE_OFF)));
+
+        // Software-side health switches: what will be re-sent on every connect.
+        boolean healthOn = BridgePrefs.stressSwitch(this)
+                && BridgePrefs.healthSensors(this) && BridgePrefs.healthFeatures(this);
+        rows.add(new DiagRow(healthOn ? STATE_OK : STATE_WARN, R.drawable.ic_pulse,
+                getString(R.string.section_health),
+                getString(healthOn ? R.string.diag_health_all_on : R.string.diag_health_partial),
+                chipText(healthOn ? STATE_OK : STATE_WARN)));
 
         // Find-phone and band battery are independent of notification access.
         rows.add(new DiagRow(STATE_OK, R.drawable.ic_bell,
@@ -946,5 +1229,4 @@ public class MainActivity extends AppCompatActivity {
             return false;
         }
     }
-
 }

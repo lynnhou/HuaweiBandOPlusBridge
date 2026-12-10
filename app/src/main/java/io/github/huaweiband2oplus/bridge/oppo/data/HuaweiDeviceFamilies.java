@@ -8,20 +8,20 @@ import java.util.Locale;
  *
  * <p>Family decides the pairing path and transport hints shown to the user:
  * GT classic watches, HarmonyOS watches, bands/FIT and generic wearables.
- * The BLE session in this app handles band-class devices; GT/watch-class
- * devices normally expose classic Bluetooth (RFCOMM) and need the system
- * Bluetooth pairing step first.</p>
+ * Since 1.2.0 every family is driven by the same BLE + HiChain session the
+ * bands already use; watches only differ in codename, Chinese name, device
+ * card type and bundled illustration. No system Bluetooth pairing is needed.</p>
  */
 public final class HuaweiDeviceFamilies {
     public enum Family {
-        GT_CLASSIC("WATCH GT 系列（GT2/GT3/GT4/GT5/GT6）", "BR/EDR + RFCOMM",
-                new String[]{"授权 Root", "系统蓝牙配对", "桥接配对认证"}),
-        WATCH_HARMONY("WATCH 3/4/5/6、Ultimate", "BR/EDR + RFCOMM",
-                new String[]{"授权 Root", "系统蓝牙配对", "桥接配对认证"}),
-        BAND_LITE("Band / WATCH FIT 系列", "BLE + HiChain",
-                new String[]{"脱离华为运动健康", "开始连接并在手环上确认"}),
+        GT_CLASSIC("WATCH GT 系列（GT2–GT7、Pro）", "BLE + HiChain（O2O 独占直连）",
+                new String[]{"卸载华为运动健康", "开始连接并在手表上确认", "按需授权 Root"}),
+        WATCH_HARMONY("WATCH 3/4/5、Ultimate / Ultimate 2、WATCH D/D2", "BLE + HiChain（O2O 独占直连）",
+                new String[]{"卸载华为运动健康", "开始连接并在手表上确认", "按需授权 Root"}),
+        BAND_LITE("Band 6–11 / WATCH FIT 1–4 系列", "BLE + HiChain",
+                new String[]{"卸载华为运动健康", "开始连接并在手环上确认"}),
         GENERIC("通用华为穿戴", "自动探测",
-                new String[]{"授权 Root", "系统蓝牙配对", "开始连接"});
+                new String[]{"卸载华为运动健康", "开始连接并在设备上确认"});
 
         public final String label;
         public final String transport;

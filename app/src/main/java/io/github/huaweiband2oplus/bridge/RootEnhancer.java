@@ -150,6 +150,45 @@ public final class RootEnhancer {
         });
     }
 
+    /**
+     * Concrete device-space fix for 1.2.0: force-stop the Device Space host, notify our
+     * card provider URI and emit the three card-refresh broadcasts ColorOS listens for.
+     * With Root the host restarts cleanly; without Root the provider notify + broadcasts
+     * still run, so the action is useful on every device.
+     */
+    public static void refreshDeviceCardsAsync(Context context, Callback callback) {
+        Context app = context.getApplicationContext();
+        IO.execute(() -> {
+            List<String> lines = new ArrayList<>();
+            boolean root = available();
+            if (root) {
+                run(lines, "重启设备空间进程", su("am force-stop com.heytap.mydevices", 12));
+            } else {
+                lines.add("· 未检测到 Root：跳过强制重启，改为直接刷新卡片（同样有效）");
+            }
+            try {
+                app.getContentResolver().notifyChange(Uri.parse(
+                        "content://io.github.huaweiband2oplus.bridge.oppo.devices/device_info_table_new"),
+                        null);
+                lines.add("✓ 已通知 O2O 设备卡 Provider 重新下发手环卡片");
+            } catch (Throwable failure) {
+                lines.add("· Provider 通知失败：" + failure.getClass().getSimpleName());
+            }
+            String[] actions = {
+                    "oplus.devicecards.action.DEVICE_INFO",
+                    "oplus.devicecards.action.REFRESH_DEVICE_INFO",
+                    "oplus.devicecards.action.DEVICE_INFO_CHANGED"
+            };
+            for (String action : actions) {
+                try {
+                    app.sendBroadcast(new Intent(action).setPackage("com.heytap.mydevices"));
+                } catch (Throwable ignored) { }
+            }
+            lines.add("✓ 已发送 3 个设备卡刷新广播；请重新打开「设备空间」查看手环");
+            callback.onDone(root, lines);
+        });
+    }
+
     private static void run(List<String> lines, String label, Result result) {
         lines.add((result.ok ? "✓ " : "· ") + label
                 + (result.detail.isEmpty() ? "" : " — " + result.detail));

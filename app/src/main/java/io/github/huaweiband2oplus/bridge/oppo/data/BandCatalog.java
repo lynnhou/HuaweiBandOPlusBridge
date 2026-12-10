@@ -61,7 +61,9 @@ public final class BandCatalog {
             {"sya", "华为 WATCH FIT 2"}, {"sya-b09", "华为 WATCH FIT 2"},
             {"sya-b19", "华为 WATCH FIT 2"}, {"yoda-b09", "华为 WATCH FIT 2"},
             {"mela", "华为 WATCH FIT 3"}, {"mela-b19", "华为 WATCH FIT 3"},
-            {"fit3", "华为 WATCH FIT 3"},
+            {"mela-b29", "华为 WATCH FIT 3"}, {"fit3", "华为 WATCH FIT 3"},
+            {"fit4", "华为 WATCH FIT 4"}, {"fit4-b19", "华为 WATCH FIT 4"},
+            {"fit4-b29", "华为 WATCH FIT 4"},
             // --- WATCH GT classic ---
             {"mil", "华为 WATCH GT 3"}, {"mil-b19", "华为 WATCH GT 3"},
             {"jupiter", "华为 WATCH GT 3 Pro"}, {"jpt-b19", "华为 WATCH GT 3 Pro"},
@@ -72,16 +74,28 @@ public final class BandCatalog {
             {"ara-b29", "华为 WATCH GT 4"},
             {"pnx", "华为 WATCH GT 4"}, {"pnx-b19", "华为 WATCH GT 4"},
             {"vli", "华为 WATCH GT 5"}, {"vli-b19", "华为 WATCH GT 5"},
-            {"vli-b29", "华为 WATCH GT 5"},
+            {"vli-b29", "华为 WATCH GT 5"}, {"vli-b39", "华为 WATCH GT 5"},
             {"rav", "华为 WATCH GT 5 Pro"}, {"rav-b19", "华为 WATCH GT 5 Pro"},
-            // --- HarmonyOS WATCH / Ultimate ---
+            {"rav-b29", "华为 WATCH GT 5 Pro"},
+            {"gt6", "华为 WATCH GT 6"}, {"gt6-b19", "华为 WATCH GT 6"},
+            {"gt6-b29", "华为 WATCH GT 6"}, {"gt6pro", "华为 WATCH GT 6 Pro"},
+            {"gt7", "华为 WATCH GT 7"}, {"gt7-b19", "华为 WATCH GT 7"},
+            {"gt5pro", "华为 WATCH GT 5 Pro"}, {"gt4", "华为 WATCH GT 4"},
+            {"gt3pro", "华为 WATCH GT 3 Pro"}, {"gt2pro", "华为 WATCH GT 2 Pro"},
+            // --- HarmonyOS WATCH / Ultimate / D series ---
             {"galileo", "华为 WATCH 3"}, {"gll-al00", "华为 WATCH 3"},
-            {"gll", "华为 WATCH 3"},
+            {"gll", "华为 WATCH 3"}, {"gll-al30", "华为 WATCH 3 Pro"},
             {"arch", "华为 WATCH 4"}, {"arc-al00", "华为 WATCH 4"},
-            {"arc", "华为 WATCH 4"},
+            {"arc", "华为 WATCH 4"}, {"arc-al10", "华为 WATCH 4 Pro"},
+            {"watch4pro", "华为 WATCH 4 Pro"},
+            {"watch5", "华为 WATCH 5"}, {"watch5-b19", "华为 WATCH 5"},
+            {"watch5pro", "华为 WATCH 5 Pro"},
             {"clb", "华为 WATCH Ultimate"}, {"clb-b19", "华为 WATCH Ultimate"},
             {"columbus", "华为 WATCH Ultimate"},
             {"mars", "华为 WATCH Ultimate"},
+            {"ultimate2", "华为 WATCH Ultimate 2"}, {"clb-b29", "华为 WATCH Ultimate 2"},
+            {"watch-d", "华为 WATCH D"}, {"watchd", "华为 WATCH D"},
+            {"watchd2", "华为 WATCH D2"}, {"watch-d2", "华为 WATCH D2"},
             {"huawei-watch", "华为 WATCH"},
     };
 
@@ -156,23 +170,41 @@ public final class BandCatalog {
         return watchForm(model) ? "default_watch" : "default_wristband";
     }
 
-    /** Bundled device render for OPPO Health: Band 9 / 10 / 11, or the watch render. */
+    /**
+     * Bundled device render for OPPO Health / ColorOS Device Space. Watches get a
+     * family-specific illustration (round GT, rectangular FIT, rugged Ultimate),
+     * bands get their generation-specific render. All are offline bundled PNGs.
+     */
     public static String deviceImage(String model) {
-        if (watchForm(model)) return "huawei_watch";
         String n = normalize(model);
-        if (n.contains("11")) return "huawei_band11";
-        if (n.contains("10")) return "huawei_band10";
-        return "huawei_band9";
+        if (n.contains("手环 11")) return "huawei_band11";
+        if (n.contains("手环 10")) return "huawei_band10";
+        if (n.contains("手环")) return "huawei_band9";
+        if (n.contains("ULTIMATE")) return "huawei_watch_ultimate";
+        if (n.contains("FIT")) return "huawei_watch_fit";
+        if (n.contains("GT") || n.contains("WATCH")) return "huawei_watch_gt";
+        return watchForm(model) ? "huawei_watch" : "huawei_band9";
     }
 
-    /** GT / WATCH / Ultimate use the watch tile and call routing; bands and FIT do not. */
+    /**
+     * Watch-shaped devices (round GT / HarmonyOS WATCH / Ultimate / D, plus the
+     * rectangular WATCH FIT) use a WATCH card and the watch renders. Huawei Band
+     * models stay WRISTBAND. Resolution goes through the Chinese retail name so a
+     * raw hardware code such as MIL-B19 is still recognised as a watch.
+     */
     public static boolean watchForm(String model) {
         if (model == null || model.isBlank()) return false;
-        String n = model.toUpperCase(Locale.ROOT).replace('-', ' ').replace('_', ' ');
-        return GT.matcher(n).find() || WATCH.matcher(n).find() || ULTIMATE.matcher(n).find()
-                || n.contains("MIL") || n.contains("JPT") || n.contains("ARA")
-                || n.contains("VLI") || n.contains("GLL") || n.contains("ARC")
-                || n.contains("CLB") || n.contains("MARS");
+        String raw = model.toUpperCase(Locale.ROOT).replace('-', ' ').replace('_', ' ');
+        String n = normalize(model).toUpperCase(Locale.ROOT);
+        return GT.matcher(raw).find() || WATCH.matcher(raw).find() || ULTIMATE.matcher(raw).find()
+                || FIT.matcher(raw).find()
+                || raw.contains("FIT") || raw.contains("ULTIMATE") || raw.contains("WATCH D")
+                || raw.contains("MIL") || raw.contains("JPT") || raw.contains("ARA")
+                || raw.contains("VLI") || raw.contains("RAV") || raw.contains("PNX")
+                || raw.contains("GLL") || raw.contains("ARC") || raw.contains("CLB")
+                || raw.contains("MARS") || raw.contains("LTN") || raw.contains("VID")
+                || raw.contains("GT6") || raw.contains("GT7") || raw.contains("WATCH5")
+                || n.contains("WATCH") || n.contains("FIT") || n.contains("ULTIMATE");
     }
 
     static String fromAdvertisedName(String raw) {

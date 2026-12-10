@@ -101,8 +101,11 @@ public final class DeviceCardProvider extends ContentProvider {
         result.setNotificationUri(getContext().getContentResolver(), URI);
         var state = state();
         if (!state.getBoolean("registered", false)) return result;
-        // When Health already placed this band in device space, the bridge row stays out.
-        if (spaceYielded()) return result;
+        // Device space shows nothing unless a provider hands it a card. The old "yield" lease
+        // could hide our card forever on devices where Health never actually rendered its own
+        // row (no Huawei Health installed, which is the only supported setup here). Only step
+        // aside when a real, fresh SDK card was seen very recently; otherwise always publish.
+        if (spaceYielded() && healthCardConfirmedFresh()) return result;
         String deviceId = state.getString("deviceId", "");
         if (deviceId == null || deviceId.isBlank()) return result;
         String mac = state.getString("mac", "");
@@ -194,6 +197,24 @@ public final class DeviceCardProvider extends ContentProvider {
         try {
             var space = io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs.open(getContext(), "space-card");
             return yielded(space, bootCount, android.os.SystemClock.elapsedRealtime());
+        } catch (RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    /**
+     * Only yield when Health has positively reported a real SDK card within the last two
+     * minutes. A stale "yield" flag, a lone database row, or an old healthPresent lease must
+     * not make device space empty. In the supported setup Huawei Health is uninstalled and
+     * Health often never renders its own card, so the bridge card must stay visible.
+     */
+    private boolean healthCardConfirmedFresh() {
+        try {
+            var space = io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs.open(getContext(), "space-card");
+            boolean present = space.getBoolean("healthPresent", false);
+            long atMs = space.getLong("healthAtMs", 0L);
+            long now = android.os.SystemClock.elapsedRealtime();
+            return present && atMs > 0 && now >= atMs && (now - atMs) < 2 * 60_000L;
         } catch (RuntimeException ignored) {
             return false;
         }

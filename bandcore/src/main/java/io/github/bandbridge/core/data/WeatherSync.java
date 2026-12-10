@@ -69,6 +69,24 @@ public final class WeatherSync {
     private static Byte b(JSONObject o, String k) { return o != null && o.has(k) && !o.isNull(k) ? (byte) Math.round(o.optDouble(k)) : null; }
     private static Integer i(JSONObject o, String k) { return o != null && o.has(k) && !o.isNull(k) ? (int) Math.round(o.optDouble(k)) : null; }
 
+    /** Local midnight of "today + plusDays", in unix seconds (device timezone). */
+    private static long dayStartSec(long nowSec, int plusDays) {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        c.setTimeInMillis(nowSec * 1000L);
+        c.set(java.util.Calendar.HOUR_OF_DAY, 0);
+        c.set(java.util.Calendar.MINUTE, 0);
+        c.set(java.util.Calendar.SECOND, 0);
+        c.set(java.util.Calendar.MILLISECOND, 0);
+        c.add(java.util.Calendar.DAY_OF_YEAR, plusDays);
+        return c.getTimeInMillis() / 1000L;
+    }
+
+    /** GB fixupWeather: a sun time outside its local day must be sent as 0 or the band drops all weather. */
+    private static Integer sunInDay(long timeSec, long start, long end) {
+        if (timeSec <= 0 || timeSec <= start || timeSec > end) return 0;
+        return (int) timeSec;
+    }
+
     public boolean send(JSONObject w) {
         if (w == null) return false;
         try {
@@ -125,10 +143,20 @@ public final class WeatherSync {
                     "Open-Meteo", b(cur, "hum"), i(cur, "wind"), feel);
             HuaweiPacket crr = tryCall(cr, 3000, "weatherCurrent");
 
+            // A Huawei band only renders the "next days" page when the forecast packet holds
+            // EXACTLY 24 hourly rows and 8 daily rows (GB WeatherPackets.MAX_HOURS/MAX_DAYS,
+            // Gadgetbridge issue 6973: "a Watch GT 4 shows no forecast unless it gets exactly
+            // these"). Several firmwares also discard the WHOLE forecast when a sun time falls
+            // outside the local day it belongs to (GB fixupWeather). Build to those rules.
+            final int MAX_HOURS = 24, MAX_DAYS = 8;
+            final long nowSec = System.currentTimeMillis() / 1000L;
+            final long obsSec = w.optLong("t", nowSec);
+
             List<Weather.WeatherForecastData.TimeData> hs = new ArrayList<>();
             JSONArray ha = w.optJSONArray("hourly");
-            for (int k = 0; ha != null && k < ha.length() && hs.size() < 24; k++) {
-                JSONObject h = ha.getJSONObject(k);
+            for (int k = 0; ha != null && k < ha.length() && hs.size() < MAX_HOURS; k++) {
+                JSONObject h = ha.optJSONObject(k);
+                if (h == null) continue;
                 Weather.WeatherForecastData.TimeData td = new Weather.WeatherForecastData.TimeData();
                 td.timestamp = (int) h.optLong("t");
                 td.icon = icon(h.optInt("code", -1));
@@ -137,22 +165,38 @@ public final class WeatherSync {
                 td.uvIndex = b(h, "uv");
                 hs.add(td);
             }
+            // Pad to exactly 24 with a synthetic forward extrapolation if the source is short.
+            while (hs.size() < MAX_HOURS) {
+                Weather.WeatherForecastData.TimeData prev = hs.isEmpty() ? null : hs.get(hs.size() - 1);
+                Weather.WeatherForecastData.TimeData td = new Weather.WeatherForecastData.TimeData();
+                td.timestamp = (int) (prev == null ? nowSec + 3600L : prev.timestamp + 3600L);
+                td.icon = prev == null || prev.icon == null ? Weather.WeatherIcon.CLOUDY : prev.icon;
+                td.temperature = prev == null || prev.temperature == null ? (byte) 20 : prev.temperature;
+                hs.add(td);
+            }
+
             List<Weather.WeatherForecastData.DayData> ds = new ArrayList<>();
             JSONArray da = w.optJSONArray("daily");
-            for (int k = 0; da != null && k < da.length() && ds.size() < 8; k++) {
-                JSONObject d = da.getJSONObject(k);
+            for (int k = 0; k < MAX_DAYS; k++) {
+                JSONObject d = da != null && k < da.length() ? da.optJSONObject(k)
+                        : (da != null && da.length() > 0 ? da.optJSONObject(da.length() - 1) : null);
                 Weather.WeatherForecastData.DayData dd = new Weather.WeatherForecastData.DayData();
-                dd.timestamp = (int) d.optLong("t");
-                dd.icon = icon(d.optInt("code", -1));
+                // GB: observation time plus whole days, NOT the day's own midnight.
+                dd.timestamp = (int) (obsSec + 24L * 3600L * k);
+                dd.icon = icon(d == null ? -1 : d.optInt("code", -1));
                 dd.highTemperature = b(d, "max");
                 dd.lowTemperature = b(d, "min");
-                dd.sunriseTime = i(d, "rise");
-                dd.sunsetTime = i(d, "set");
+                // Sun times must sit inside the local day they belong to, else send 0.
+                long start = dayStartSec(nowSec, k), end = dayStartSec(nowSec, k + 1);
+                dd.sunriseTime = sunInDay(d == null ? 0 : d.optLong("rise", 0), start, end);
+                dd.sunsetTime = sunInDay(d == null ? 0 : d.optLong("set", 0), start, end);
                 ds.add(dd);
             }
             HuaweiPacket frr = tryCall(new Weather.WeatherForecastData.Request(pp, s, hs, ds), 3000, "weatherForecast");
             probe("replies | cur=" + tlvHex(crr) + " fc=" + tlvHex(frr));
-            probe("sent | loc=" + w.optString("loc", "") + " temp=" + b(cur, "temp") + " code=" + code + " hourly=" + hs.size() + " daily=" + ds.size());
+            probe("sent | loc=" + w.optString("loc", "") + " temp=" + b(cur, "temp") + " code=" + code
+                    + " hourly=" + hs.size() + " daily=" + ds.size()
+                    + " rise0=" + ds.get(0).sunriseTime + " set0=" + ds.get(0).sunsetTime);
             return true;
         } catch (Throwable t) {
             probe("fail | " + t.getClass().getSimpleName() + ":" + t.getMessage());

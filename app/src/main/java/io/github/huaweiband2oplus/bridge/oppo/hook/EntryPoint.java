@@ -191,11 +191,24 @@ public final class EntryPoint extends XposedModule {
             whenAttached(load, app -> installHealth(load, app, load.loader));
             return;
         }
+        // Device space has its own path: its card comes from DeviceCardProvider via the
+        // DEVICE_INFO provider intent-filter. It must NOT be gated on the legacy Mi host,
+        // which is absent in the supported (Huawei-Health-uninstalled) setup. Give it a
+        // dedicated branch so it also does not consume the global "installed" flag used by
+        // the Mi import hooks.
+        if (HostIdentity.DEVICES_PACKAGE.equals(load.packageName)) {
+            whenAttached(load, context -> {
+                reportLoaded(load, context);
+                nudgeDeviceCards(context);
+                ModuleStatusReporter.initialized(context, load.packageName,
+                        processOf(load.packageName));
+            });
+            return;
+        }
         whenAttached(load, context -> {
             reportLoaded(load, context);
             if (!installed.compareAndSet(false, true)) return;
             probe("ATTACH process=" + process);
-            // Device-space UI hooks are intentionally not installed in this bridge.
             if (!HostIdentity.installed(context, HostIdentity.MI_PACKAGE)) {
                 probe("MI_PACKAGE_ABSENT");
                 ModuleStatusReporter.initFailed(context, load.packageName,
@@ -228,6 +241,36 @@ public final class EntryPoint extends XposedModule {
                         processOf(load.packageName), "IMPORT_HOOK_UNAVAILABLE");
             }
         });
+    }
+
+    /**
+     * Make device space (re)load our band card. ColorOS discovers card providers through the
+     * oplus.devicecards.action.DEVICE_INFO intent-filter and re-queries them on a refresh
+     * broadcast + a content-observer notification. Our DeviceCardProvider declares that filter,
+     * but on ColorOS 17 the host sometimes caches an empty list at boot, so we nudge both the
+     * content URI and the card-refresh broadcast once the Application is attached.
+     */
+    private static void nudgeDeviceCards(Context context) {
+        if (context == null) return;
+        Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
+        try {
+            app.getContentResolver().notifyChange(
+                    io.github.huaweiband2oplus.bridge.oppo.integration.DeviceCardProvider.URI, null);
+        } catch (Throwable ignored) { }
+        String[] actions = {
+                "oplus.devicecards.action.DEVICE_INFO",
+                "oplus.devicecards.action.REFRESH_DEVICE_INFO",
+                "oplus.devicecards.action.DEVICE_INFO_CHANGED"
+        };
+        for (String action : actions) {
+            try {
+                android.content.Intent intent = new android.content.Intent(action)
+                        .setPackage(HostIdentity.DEVICES_PACKAGE)
+                        .addFlags(android.content.Intent.FLAG_RECEIVER_REGISTERED_ONLY);
+                app.sendBroadcast(intent);
+            } catch (Throwable ignored) { }
+        }
+        probe("DEVICE_SPACE_CARD_NUDGE");
     }
 
     /** Runs now if the host Application is known, else after {@code Application.attach}. */

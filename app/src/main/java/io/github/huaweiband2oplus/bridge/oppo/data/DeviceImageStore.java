@@ -15,14 +15,15 @@ import java.util.Locale;
  *
  * <p>The upstream bridge downloaded a Xiaomi band render from Mi Fitness, which is
  * both offline-unavailable and simply the wrong product. Huawei wearables need a
- * Huawei picture. The two renders ({@code huawei_band9.png} for bands,
- * {@code huawei_watch.png} for watches) are bundled in assets and copied to the
+ * Huawei picture. Since 1.2.0 there are family-specific renders (Band 9 / 10 / 11,
+ * WATCH GT, WATCH FIT, WATCH Ultimate). They are bundled in assets, copied to the
  * app's private files dir, then served through {@link DeviceCardProvider#openFile}.
  * Everything is offline and deterministic: no network, no Xiaomi database.</p>
  */
 public final class DeviceImageStore {
     private static final String PREF = "device-image";
-    private static final String PICK = "huawei_builtin_v1";
+    /** Bumped in 1.2.0 so already-registered devices pick up the new family renders. */
+    private static final String PICK = "huawei_builtin_v2";
     private static final String SOURCE = "builtin";
 
     private DeviceImageStore() {}
@@ -85,17 +86,18 @@ public final class DeviceImageStore {
         if (!state.getBoolean("registered", false)) return false;
         String model = state.getString("modelId", "");
         String shape = watchShape(context, state) ? "watch" : "band";
+        String display = state.getString("name", "");
+        String asset = BandCatalog.deviceImage(display.isEmpty() ? model : display) + ".png";
         LocalPrefs image = LocalPrefs.open(context, PREF);
         File current = new File(image.getString("file", ""));
         boolean ready = SOURCE.equals(image.getString("source", ""))
                 && PICK.equals(image.getString("pick", ""))
                 && model.equals(image.getString("model", ""))
                 && shape.equals(image.getString("shape", ""))
+                && asset.equals(image.getString("asset", ""))
                 && current.isFile() && current.length() > 0;
         if (ready) return false;
 
-        String display = state.getString("name", "");
-        String asset = BandCatalog.deviceImage(display.isEmpty() ? model : display) + ".png";
         File dir = new File(context.getFilesDir(), "device-image");
         if (!dir.isDirectory() && !dir.mkdirs()) {
             SessionLog.line(context, "bridge DEVICE_IMAGE_UNAVAILABLE DEVICE_IMAGE_STORE");

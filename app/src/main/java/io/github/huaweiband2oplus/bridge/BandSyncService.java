@@ -125,6 +125,8 @@ public final class BandSyncService extends Service {
         // hourly weather send was why the band's "next days" page stayed blank.
         OpenMeteoWeather.setOnUpdated(() -> {
             BridgePrefs.setForecastInfo(this, HuaweiWeatherSource.describe(this));
+            SyncLog.append(this, "weather", "多日预报已更新 · "
+                    + HuaweiWeatherSource.describe(this) + " · 通知手环重收天气");
             BandSession s = session;
             if (s != null && s.isReady() && hintHandler != null) hintHandler.post(s::weatherChanged);
         });
@@ -134,7 +136,34 @@ public final class BandSyncService extends Service {
         // service can be destroyed without leaking it.
         PhoneMediaBridge.setListener(this::onMediaChanged);
         BatteryBridge.register(this);
+        // Live mirror: any create/edit/cancel in the system clock reaches the band at once.
+        AlarmBridge.register(this);
         scheduleWatchdog();
+        SyncLog.append(this, "service", "前台服务已启动 · 开始搜索华为穿戴");
+    }
+
+    /**
+     * Send one software-side health switch to a connected band. The caller persists the
+     * preference itself (synchronously on the UI thread), so a toggle made while the band
+     * is disconnected is still remembered and re-sent on the next connect, exactly as
+     * Huawei Health does. which: 0 = automatic stress, 1 = sensors, 2 = capability list.
+     */
+    public static boolean sendHealthSwitch(Context context, int which, boolean enabled) {
+        Context app = context.getApplicationContext();
+        BandSyncService current = instance;
+        BandSession s = current == null ? null : current.session;
+        boolean sent = false;
+        if (s != null && s.isReady()) {
+            sent = switch (which) {
+                case 0 -> s.setStressEnabled(enabled);
+                case 1 -> s.enableHealthSensors(enabled);
+                default -> enabled && s.uploadHealthFeatures();
+            };
+        }
+        SyncLog.append(app, "health", "用户" + (enabled ? "开启" : "关闭") + "了"
+                + (which == 0 ? "自动压力检测" : which == 1 ? "连续心率/血氧/TruSleep" : "脉搏波与心律失常能力清单")
+                + (sent ? " · 已下发手环" : " · 手环未连接，将在下次连接时重发"));
+        return sent;
     }
 
     private void onMediaChanged() {
@@ -349,11 +378,25 @@ public final class BandSyncService extends Service {
                                 s.syncNow();
                                 s.weatherChanged();
                                 s.nowPlayingChanged();
+                                // Huawei Health re-enables the health sensors and re-uploads the
+                                // feature list on every connect; a reset band otherwise keeps
+                                // pressure / pulse-wave arrhythmia research switched off.
+                                // Each half is its own persisted switch so the UI can turn it off.
+                                if (BridgePrefs.healthSensors(BandSyncService.this)) {
+                                    s.enableHealthSensors(true);
+                                }
+                                if (BridgePrefs.healthFeatures(BandSyncService.this)) {
+                                    s.uploadHealthFeatures();
+                                }
+                                SyncLog.append(BandSyncService.this, "health",
+                                        "连接就绪 · 已按设置下发健康传感器与脉搏波/心律失常能力清单");
                                 HuaweiWeatherSource.requestRefresh(BandSyncService.this);
                                 HuaweiWeatherSource.refreshForecast(BandSyncService.this);
                                 // Re-send the user's stress switch every session, like Huawei Health does.
                                 reapplyStressSwitch();
-                                AlarmBridge.syncAsync(BandSyncService.this);
+                                // Force-write on every (re)connect so the band always holds the
+                                // current phone alarm, regardless of the heartbeat dedupe.
+                                AlarmBridge.syncNow(BandSyncService.this);
                                 BridgeNotificationListener.flushBuffer();
                                 // Publish "connected" immediately, not up to 20 s later.
                                 scheduleHeartbeat(0L);
@@ -371,6 +414,7 @@ public final class BandSyncService extends Service {
                     };
                     BridgePrefs.setStatus(BandSyncService.this, label);
                     notifyStatus(label);
+                    SyncLog.append(BandSyncService.this, "state", label);
                 }
 
                 @Override public void onData(int newSamples) {
@@ -431,9 +475,11 @@ public final class BandSyncService extends Service {
     }
 
     @Override public void onDestroy() {
+        SyncLog.append(this, "service", "前台服务已停止");
         running = false;
         PhoneMediaBridge.setListener(null);
         BatteryBridge.unregister(this);
+        AlarmBridge.unregister(this);
         FindPhoneBridge.stop(this);
         cancelWatchdog();
         if (hintHandler != null) hintHandler.removeCallbacksAndMessages(null);

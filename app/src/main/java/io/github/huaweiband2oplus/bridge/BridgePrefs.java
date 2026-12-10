@@ -117,6 +117,11 @@ public final class BridgePrefs {
                 .putString("headline", headline)
                 .putLong("metricsAt", System.currentTimeMillis())
                 .apply();
+        if (written > 0 || nights > 0 || samples > 0) {
+            SyncLog.append(context, "sync", "同步完成 · 写入 OPPO 健康 " + written
+                    + " 条（重复 " + duplicates + "，失败 " + failed + "）· 样本 " + samples
+                    + " 格 · 睡眠 " + nights + " 晚 · 待写入 " + pending);
+        }
     }
 
     /** Number of workout sessions recognised in the most recent sync round. */
@@ -179,6 +184,33 @@ public final class BridgePrefs {
         prefs(context).edit().putBoolean("stressSwitch", enabled).apply();
     }
     public static boolean stressSwitch(Context context) { return prefs(context).getBoolean("stressSwitch", true); }
+
+    /**
+     * Software-side health switches, mirroring what Huawei Health re-sends on every connect.
+     * All three default on so a freshly reset band immediately gets continuous HR / SpO2 /
+     * TruSleep, the automatic stress switch and the pulse-wave / arrhythmia capability list.
+     */
+    public static void setHealthSensors(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("healthSensors", enabled).apply();
+    }
+    public static boolean healthSensors(Context context) {
+        return prefs(context).getBoolean("healthSensors", true);
+    }
+
+    public static void setHealthFeatures(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("healthFeatures", enabled).apply();
+    }
+    public static boolean healthFeatures(Context context) {
+        return prefs(context).getBoolean("healthFeatures", true);
+    }
+
+    /** Master switch for the live phone-alarm mirror, shown as a ColorOS switch row. */
+    public static void setAlarmMirror(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("alarmMirror", enabled).apply();
+    }
+    public static boolean alarmMirror(Context context) {
+        return prefs(context).getBoolean("alarmMirror", true);
+    }
 
     /** Last alarm list read from / written to the band (JSON text). */
     public static void setAlarms(Context context, String json) {

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ColorOS-style switch track: solid brand blue when on, neutral grey when off. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_checked="true" android:color="@color/accent" />
+    <item android:state_activated="true" android:color="@color/accent" />
+    <item android:color="#FFD8DCE3" />
+</selector>

@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Pinned immersive header. The bottom edge stays square (no bottom corner radius)
+     so the blue block reads as a full-width ColorOS toolbar that content slides under. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <gradient android:startColor="#FF0A59F7" android:endColor="#FF3D7BFF"
         android:angle="0" android:type="linear"/>
-    <corners android:radius="22dp"/>
+    <corners
+        android:topLeftRadius="0dp"
+        android:topRightRadius="0dp"
+        android:bottomLeftRadius="0dp"
+        android:bottomRightRadius="0dp"/>
 </shape>

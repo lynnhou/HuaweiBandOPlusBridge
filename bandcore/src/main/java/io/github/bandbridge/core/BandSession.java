@@ -25,6 +25,7 @@ import io.github.bandbridge.core.proto.LegacySleepNights;
 import io.github.bandbridge.core.proto.packets.Alarms;
 import io.github.bandbridge.core.proto.packets.DataSync;
 import io.github.bandbridge.core.proto.packets.DeviceConfig;
+import io.github.bandbridge.core.proto.packets.FitnessData;
 import io.github.bandbridge.core.proto.packets.FindPhone;
 import io.github.bandbridge.core.proto.packets.HuaweiDataSyncCommon;
 import io.github.bandbridge.core.proto.packets.MusicControl;
@@ -288,6 +289,56 @@ public final class BandSession {
             Probe.post("hwalarm", "write fail | " + t.getClass().getSimpleName());
             return false;
         }
+    }
+
+    /**
+     * Software-side "enable health research features", the way Huawei Health does on every
+     * connect: a freshly reset / re-paired band leaves continuous HR, SpO2 and TruSleep OFF,
+     * and it refuses to show the pressure / pulse-wave arrhythmia research entries until the
+     * phone uploads its feature list.
+     *
+     * <p>Split into two independently toggleable halves so the UI can expose real switches:
+     * {@link #enableHealthSensors(boolean)} sends FitnessData 0x07/0x17, 0x24, 0x16;
+     * {@link #uploadHealthFeatures()} re-runs the 0x28 FeatureUpload handshake carrying
+     * com.huawei.health.pwvdetection and com.huawei.watch.health.arrhythmia.</p>
+     */
+    public boolean enableHealthFeatures() {
+        boolean sensors = enableHealthSensors(true);
+        uploadHealthFeatures();
+        return sensors;
+    }
+
+    /** Send the three FitnessData sensor switches Huawei Health re-applies on every connect. */
+    public boolean enableHealthSensors(boolean enabled) {
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return false;
+        try {
+            HuaweiPacket.ParamsProvider pp = r.params();
+            r.sendOnly(new FitnessData.EnableAutomaticHeartrate.Request(pp, enabled));
+            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled));
+            r.sendOnly(new FitnessData.TruSleep.Request(pp, enabled));
+            Probe.post("hwhealth", "sensors | autoHR/autoSpO2/truSleep "
+                    + (enabled ? "on" : "off"));
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwhealth", "sensor fail | " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * Force the capability list (arrhythmia / pwvdetection / ecganalysis / emotion) to be
+     * uploaded again even if the band has a cached copy. Runs on the sync worker so the
+     * 0x28 file-upload handshake never blocks the caller.
+     */
+    public boolean uploadHealthFeatures() {
+        if (phase != PHASE_READY) return false;
+        featDone = false;
+        featTries = 0;
+        featWanted = true;
+        kick.offer(Boolean.TRUE);
+        Probe.post("hwhealth", "features | pulse-wave/arrhythmia capability list queued");
+        return true;
     }
 
     /**
@@ -717,8 +768,10 @@ public final class BandSession {
                 lastTruAt = System.currentTimeMillis();
             }
 
-            /* ③ feature list (the band keeps asking featureManager for it) */
-            if (featWanted && !featDone && featTries < 2) {
+            /* ③ feature list (the band keeps asking featureManager for it).
+               enableHealthFeatures() force-resets featTries, so an explicit user action
+               or a fresh connect always re-uploads even if the band has a cached copy. */
+            if (featWanted && !featDone && featTries < 4) {
                 featWanted = false; featTries++;
                 featDone = new FeatureUpload(rr).run("CN");
                 if (myGen != gen) return;
