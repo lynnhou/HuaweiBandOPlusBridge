@@ -11,8 +11,8 @@ android {
         applicationId 'io.github.huaweiband2oplus.bridge'
         minSdk 26
         targetSdk 35
-        versionCode 9
-        versionName '1.0.1'
+        versionCode 10
+        versionName '1.1.0'
         buildConfigField 'long', 'BETA_EXPIRES_AT_MS', '0L'
     }
 

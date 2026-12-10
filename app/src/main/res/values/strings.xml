@@ -2,11 +2,11 @@
 <resources>
     <string name="app_name">O2O</string>
     <string name="app_name_full">O2O · 华为穿戴桥接 OPPO 健康</string>
-    <string name="app_description">O2O — 华为穿戴设备系统级桥接到 OPPO 健康（步数 / 心率 / 血氧 / 压力 / 睡眠 / 运动 / 通知 / 天气 / 音乐控制）</string>
+    <string name="app_description">O2O — 华为穿戴设备桥接到 OPPO 健康（步数 / 心率 / 血氧 / 压力 / 睡眠 / 运动 / 通知 / 天气 / 音乐 / 闹钟 / 找手机 / 电量）</string>
 
     <string name="header_title">O2O</string>
     <string name="header_subtitle">华为穿戴 → OPPO 健康</string>
-    <string name="header_tagline">系统级数据桥接 · LSPosed 模块</string>
+    <string name="header_tagline">LSPosed · BLE 直连</string>
 
     <string name="section_status">当前状态</string>
     <string name="section_connect">连接控制</string>
@@ -118,5 +118,78 @@
     <string name="device_badge_watch">手表</string>
     <string name="device_badge_band">手环</string>
 
-    <string name="guide_text">【独占直连】华为手环同一时间只能被一个 App 连接。本版直接使用 BLE 私有协议连接，不需要系统蓝牙配对，也不需要华为运动健康。\n\n① 环境：ColorOS 15+ / Android 12+、Root（KernelSU 或 Magisk）、LSPosed API 102。\n\n② 直接卸载「华为运动健康」（本页 Root 增强里可一键完成）。卸载后手环蓝牙不会被抢占，无需手动断开设备、无需关闭任何权限、也无需进系统蓝牙设置配对。\n\n③ 在 LSPosed 启用 O2O，作用域勾选 com.heytap.health、com.heytap.mydevices、com.coloros.alarmclock，重启手机，并打开一次 OPPO 健康让账户被采纳。\n\n④ 回到 O2O 点「开始连接手环」，授予「附近的设备」权限；首次连接按手环屏幕提示确认一次配对。此步之后不再需要任何系统蓝牙设置。\n\n⑤ 建议点「Root 增强 → 一键授权并优化」：自动授予权限、开启通知使用权、允许自启动/关联启动、加入电池白名单。手机通知推送到手环、以及音乐控制（读歌名 / 切歌）都需要「通知使用权」。\n\n⑥ 数据：步数 / 心率 / 血氧 / 压力 / 睡眠 / 运动记录按分钟拉取并写入 OPPO 健康。天气由 OPPO 健康与内置天气源共同提供，包含当前、逐时与未来 7 天。\n\n⑦ 持久连接：本版把同步空档从 60 秒压到 30 秒（FE01/FE02 持续有私有协议包往返），每 20 秒做一次 BLE 链路保活，连接建立时改用 BALANCED 连接参数，断连后 2 秒内自动重连，并以 15 分钟低频看门狗兜底（ColorOS 冻结前台服务也能自动拉回）。诊断里可看「已持续 X 分钟 · 累计重连 N 次」。\n\n⑧ 压力数据：手环自测的压力（rrisqi_data.bin）会自动下载、按分钟对齐后写入 OPPO 健康压力页。若手环刚重置、还没有压力数据，点「Root 增强 → 压力校准」静坐 60 秒做一次校准，之后手环会开启自动压力测量。\n\n⑨ 音乐控制：开启「通知使用权」后，进入手环音乐页即可看到当前歌名 / 歌手 / 播放状态，可用手环播放、暂停、切歌、调节音量；手机端不用装任何额外插件。\n\n⑩ 若 OPPO 健康的「设备偏好设置」或「微信运动」仍提示设备断开 / 无可用设备，点 Root 增强里的「重启 OPPO 健康并刷新设备卡」。这类页面读的是宿主缓存，重启后按最新连接状态重建。\n\n⑪ 运动记录说明：华为原生 workout 文件协议未移植，运动段由分钟步数与心率识别，室内步行会显示为「室内健走」；步数、心率、时长为真实手环数据，距离与卡路里为估算值。\n\n⑫ 更新不掉配对：1.0.0 起正式版使用固定签名，覆盖安装或重启后桥接自动恢复，手环无需重新确认配对，OPPO 健康绑定标识与历史数据保持不变。</string>
+    <string name="guide_text">【独占直连】华为手环同一时间只能被一个 App 连接。本版直接使用 BLE 私有协议连接，不需要系统蓝牙配对，也不需要华为运动健康。\n\n① 环境：ColorOS 15+ / Android 12+、Root（KernelSU 或 Magisk）、LSPosed API 102。\n\n② 直接卸载「华为运动健康」（本页 Root 增强里可一键完成）。卸载后手环蓝牙不会被抢占，无需手动断开设备、无需关闭任何权限、也无需进系统蓝牙设置配对。\n\n③ 在 LSPosed 启用 O2O，作用域勾选 com.heytap.health、com.heytap.mydevices、com.coloros.alarmclock，重启手机，并打开一次 OPPO 健康让账户被采纳。\n\n④ 回到 O2O 点「开始连接手环」，授予「附近的设备」权限；首次连接按手环屏幕提示确认一次配对。此步之后不再需要任何系统蓝牙设置。\n\n⑤ 建议点「Root 增强 → 一键授权并优化」：自动授予权限、开启通知使用权、允许自启动/关联启动、加入电池白名单。手机通知推送到手环、以及音乐控制（读歌名 / 切歌）都需要「通知使用权」。\n\n⑥ 数据：步数 / 心率 / 血氧 / 压力 / 睡眠 / 运动记录按分钟拉取并写入 OPPO 健康。天气由 OPPO 健康与内置天气源共同提供，包含当前、逐时与未来 7 天。\n\n⑦ 持久连接：本版把同步空档从 60 秒压到 30 秒（FE01/FE02 持续有私有协议包往返），每 20 秒做一次 BLE 链路保活，连接建立时改用 BALANCED 连接参数，断连后 2 秒内自动重连，并以 15 分钟低频看门狗兜底（ColorOS 冻结前台服务也能自动拉回）。诊断里可看「已持续 X 分钟 · 累计重连 N 次」。\n\n⑧ 压力数据：手环自测的压力（rrisqi_data.bin）会自动下载、按分钟对齐后写入 OPPO 健康压力页。若手环刚重置、还没有压力数据，点「Root 增强 → 压力检测 → 压力校准」静坐 60 秒；之后在同一二级菜单点「开启自动压力检测」即可下发华为 0x20/0x09 开关，不再需要打开华为运动健康。\n\n⑨ 音乐控制：开启「通知使用权」后，进入手环音乐页即可看到当前歌名 / 歌手 / 播放状态，可用手环播放、暂停、切歌、调节音量；手机端不用装任何额外插件。\n\n⑩ 若 OPPO 健康的「设备偏好设置」或「微信运动」仍提示设备断开 / 无可用设备，点 Root 增强里的「重启 OPPO 健康并刷新设备卡」。这类页面读的是宿主缓存，重启后按最新连接状态重建。\n\n⑪ 运动记录说明：华为原生 workout 文件协议未移植，运动段由分钟步数与心率识别，室内步行会显示为「室内健走」；步数、心率、时长为真实手环数据，距离与卡路里为估算值。\n\n⑫ 闹钟互联：手机时钟的下一个闹钟会镜像到手环 1 号槽；在「连接」页可读取 / 编辑手环的 5 个事件闹钟和智能闹钟（协议 0x08）。表端止闹 / 延后反控手机未公开，故不支持。\n\n⑬ 找手机：在手环上点「找手机」，手机会响铃 + 震动并显示停止按钮；电量低时双向提醒。\n\n⑭ 更新不掉配对：1.0.0 起正式版使用固定签名，覆盖安装或重启后桥接自动恢复，手环无需重新确认配对，OPPO 健康绑定标识与历史数据保持不变。</string>
+
+    <!-- Bottom navigation -->
+    <string name="tab_home">概览</string>
+    <string name="tab_connect">连接</string>
+    <string name="tab_data">诊断</string>
+    <string name="tab_about">关于</string>
+    <string name="header_home">设备概览</string>
+    <string name="header_connect">连接与互联</string>
+    <string name="header_data">状态诊断</string>
+    <string name="header_about">关于 O2O</string>
+    <string name="header_home_sub">华为手环 9/10/11 → OPPO 健康</string>
+    <string name="header_connect_sub">闹钟 · 通知 · 音乐 · 电量 · 找手机</string>
+    <string name="header_data_sub">压力 · 天气 · 运动 · 保活</string>
+    <string name="header_about_sub">开源项目与使用边界</string>
+
+    <!-- About -->
+    <string name="about_title">开源项目</string>
+    <string name="about_repo">github.com/lynnhou/HuaweiBandOPlusBridge</string>
+    <string name="about_disclaimer">免责声明：本项目由 AI 辅助开发与维护，非华为、OPPO 官方产品，也未获得任何厂商授权。代码按开源协议提供，不保证在所有机型 / 固件 / ColorOS 版本上可用；使用风险与数据备份由使用者自行承担，作者与贡献者不对任何损失负责。</string>
+    <string name="about_verified">验证范围：目前仅在华为手环 9（KIM-B19/B29）真机完成主要链路验证；手环 10/11 为协议兼容扩展，尚未逐台真机确认。</string>
+
+    <!-- Root secondary menu -->
+    <string name="root_group_permissions">权限与后台保活</string>
+    <string name="root_group_huawei">华为运动健康</string>
+    <string name="root_group_oppo">OPPO 健康</string>
+    <string name="root_group_stress">压力检测</string>
+    <string name="root_group_alarm">闹钟互联</string>
+    <string name="root_action_stress_on">开启自动压力检测</string>
+    <string name="root_action_stress_off">关闭自动压力检测</string>
+    <string name="root_stress_on_done">已下发开启命令，压力将自动测量并同步</string>
+    <string name="root_stress_off_done">已下发关闭命令</string>
+    <string name="root_stress_no_calib">尚无压力校准，请先做一次 60 秒校准</string>
+    <string name="root_action_sync_alarm">立即同步手机闹钟</string>
+    <string name="root_action_read_alarm">读取手环闹钟</string>
+    <string name="root_action_write_alarm">编辑并写入手环闹钟</string>
+    <string name="root_group_battery">电池白名单</string>
+
+    <!-- Alarm interconnection -->
+    <string name="section_alarm">闹钟互联</string>
+    <string name="alarm_read">读取手环闹钟</string>
+    <string name="alarm_read_hint">查看手环 5 个事件闹钟与智能闹钟</string>
+    <string name="alarm_write">编辑手环闹钟</string>
+    <string name="alarm_write_hint">保存后全量写入手环，手机闹钟始终镜像到 1 号槽</string>
+    <string name="alarm_editor_title">编辑手环闹钟（JSON）</string>
+    <string name="alarm_editor_hint">5 个事件闹钟槽；手机下一个闹钟自动镜像到 1 号槽。时间格式 HH:mm，重复日 0=单次，1..127=周一到周日掩码。</string>
+    <string name="alarm_read_done">已读取手环闹钟，可在编辑框查看</string>
+    <string name="alarm_write_done">已写入手环闹钟</string>
+    <string name="diag_alarm">闹钟互联</string>
+    <string name="diag_alarm_none">系统暂无下一个闹钟 · 手环列表未读取</string>
+    <string name="diag_alarm_next">手机下一闹钟：%1$s · 已镜像到手环 1 号槽</string>
+    <string name="diag_find_phone">找手机</string>
+    <string name="diag_find_phone_ok">已就绪 · 手环按键会让手机响铃并震动</string>
+    <string name="btn_find_test">测试找手机响铃</string>
+    <string name="btn_find_test_hint">触发与手环「找手机」相同的手机端提醒</string>
+
+    <!-- Linked capabilities -->
+    <string name="section_linked">互联开关</string>
+    <string name="btn_linked">通知 / 睡眠联动</string>
+    <string name="btn_linked_hint">免打扰静默、断连缓存、入睡自动免打扰</string>
+    <string name="sleep_automation">入睡联动（实验）</string>
+    <string name="sleep_automation_on">已开启 · 新睡眠记录会暂停播放并进入仅闹钟免打扰</string>
+    <string name="sleep_automation_off">未开启 · 点此开启</string>
+    <string name="notify_buffer">断连通知缓存</string>
+    <string name="notify_buffer_on">已开启 · 重连后补发最新通知</string>
+    <string name="notify_buffer_off">未开启 · 点此开启</string>
+    <string name="dnd_access">免打扰访问权限</string>
+    <string name="dnd_access_on">已授予 · 入睡联动可切换系统免打扰</string>
+    <string name="dnd_access_off">未授予 · 点此在系统设置中授权</string>
+    <string name="notify_policy">免打扰静默策略</string>
+    <string name="notify_policy_on">免打扰时仅转发来电与短信</string>
+    <string name="diag_band_battery">手环电量 %1$d%%</string>
+    <string name="diag_band_battery_none">暂无手环电量上报</string>
+    <string name="diag_forecast_detail">已缓存：%1$s</string>
 </resources>

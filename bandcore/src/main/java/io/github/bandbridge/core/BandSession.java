@@ -22,15 +22,19 @@ import io.github.bandbridge.core.proto.HuaweiPacket;
 import io.github.bandbridge.core.proto.HuaweiStressParser;
 import io.github.bandbridge.core.proto.HuaweiTLV;
 import io.github.bandbridge.core.proto.LegacySleepNights;
+import io.github.bandbridge.core.proto.packets.Alarms;
 import io.github.bandbridge.core.proto.packets.DataSync;
 import io.github.bandbridge.core.proto.packets.DeviceConfig;
+import io.github.bandbridge.core.proto.packets.FindPhone;
 import io.github.bandbridge.core.proto.packets.HuaweiDataSyncCommon;
 import io.github.bandbridge.core.proto.packets.MusicControl;
+import io.github.bandbridge.core.proto.packets.Stress;
 import io.github.bandbridge.core.proto.packets.Notifications;
 import io.github.bandbridge.core.transport.HuaweiLink;
 import io.github.bandbridge.core.transport.PacketAssembler;
 import io.github.bandbridge.core.transport.RequestRunner;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
@@ -75,6 +79,10 @@ public final class BandSession {
         default void onData(int newSamples) { }
         /** Stress calibration progress: state "measuring" (left, beats) / "done" (score) / "fail". */
         default void onCalibration(String state, int a, int b) { }
+        /** Band pressed "find phone" — ring / vibrate the handset until it is stopped. */
+        default void onFindPhone(boolean start) { }
+        /** Band pushed its battery level asynchronously (service 0x01/0x27). */
+        default void onBandBattery(int level) { }
 
         /**
          * 心跳直播（0x19 逐拍流）：测量期间每个包刷新一次，结束后 running=false
@@ -120,7 +128,7 @@ public final class BandSession {
     private final DictStore stress, emotion;
 
     /* per-connection flags */
-    private volatile boolean profileDirty, autoStressSent, featWanted, featDone, wxWanted, wxAckOnly, dictKick, wantCalib, calibRunning;
+    private volatile boolean profileDirty, autoStressSent, stressSwitchOff, featWanted, featDone, wxWanted, wxAckOnly, dictKick, wantCalib, calibRunning;
     private volatile int featTries, round;
     private volatile long lastTruAt, lastStressAt, lastDictAt, wxSentAt, lastDataAt;
     private volatile String lastMusicSig = "";
@@ -202,6 +210,110 @@ public final class BandSession {
         return true;
     }
 
+    /* ── 闹钟互联（service 0x08）──────────────────────────────────────────── */
+
+    /** Read the band's five event alarms and its smart alarm. Blocking: call off the UI thread. */
+    public JSONObject readAlarms() {
+        JSONObject out = new JSONObject();
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return null;
+        try {
+            JSONArray events = new JSONArray();
+            HuaweiPacket p = r.call(new Alarms.EventAlarmsList.Request(r.params()), 3000, "eventAlarmList");
+            if (p instanceof Alarms.EventAlarmsList.Response) {
+                Alarms.EventAlarmsList.Response list = (Alarms.EventAlarmsList.Response) p;
+                list.parseTlv();
+                for (Alarms.EventAlarm a : list.eventAlarms) {
+                    events.put(new JSONObject()
+                            .put("slot", a.index & 0xFF)
+                            .put("enabled", a.status)
+                            .put("hour", a.startHour & 0xFF)
+                            .put("minute", a.startMinute & 0xFF)
+                            .put("repeat", a.repeat & 0xFF)
+                            .put("name", a.name));
+                }
+            }
+            out.put("events", events);
+            try {
+                HuaweiPacket sp = r.call(new Alarms.SmartAlarmList.Request(r.params()), 3000, "smartAlarmList");
+                if (sp instanceof Alarms.SmartAlarmList.Response) {
+                    Alarms.SmartAlarmList.Response sr = (Alarms.SmartAlarmList.Response) sp;
+                    sr.parseTlv();
+                    if (sr.smartAlarm != null) {
+                        out.put("smart", new JSONObject()
+                                .put("enabled", sr.smartAlarm.status)
+                                .put("hour", sr.smartAlarm.startHour & 0xFF)
+                                .put("minute", sr.smartAlarm.startMinute & 0xFF)
+                                .put("repeat", sr.smartAlarm.repeat & 0xFF)
+                                .put("aheadMinutes", sr.smartAlarm.aheadTime & 0xFF));
+                    }
+                }
+            } catch (Throwable ignored) { /* smart alarm is optional */ }
+            return out;
+        } catch (Throwable t) {
+            Probe.post("hwalarm", "read fail | " + t.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** Write all event alarms (empty array clears the band) and optionally the smart alarm. */
+    public boolean writeAlarms(JSONArray events, JSONObject smart) {
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return false;
+        try {
+            Alarms.EventAlarmsRequest req = new Alarms.EventAlarmsRequest(r.params());
+            for (int i = 0; events != null && i < events.length() && i < Alarms.EVENT_SLOTS; i++) {
+                JSONObject e = events.optJSONObject(i);
+                if (e == null) continue;
+                req.addEventAlarm(new Alarms.EventAlarm(
+                        (byte) e.optInt("slot", i + 1),
+                        e.optBoolean("enabled"),
+                        (byte) e.optInt("hour", 7),
+                        (byte) e.optInt("minute", 0),
+                        (byte) e.optInt("repeat", 0),
+                        e.optString("name", "闹钟")));
+            }
+            r.sendOnly(req);
+            if (smart != null) {
+                r.sendOnly(new Alarms.SmartAlarmRequest(r.params(), new Alarms.SmartAlarm(
+                        smart.optBoolean("enabled"),
+                        (byte) smart.optInt("hour", 7),
+                        (byte) smart.optInt("minute", 0),
+                        (byte) smart.optInt("repeat", 0),
+                        (byte) smart.optInt("aheadMinutes", 0))));
+            }
+            Probe.post("hwalarm", "write | n=" + (events == null ? 0 : events.length()));
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwalarm", "write fail | " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * Turn the band's automatic stress monitoring on (0x20/0x09 status 1) or off (status 2).
+     * Turning it on requires a stored calibration — the same one Huawei Health computes from
+     * a 60-second HRV measurement. Call {@link #calibrateStress()} first on a fresh band.
+     */
+    public boolean setStressEnabled(boolean enabled) {
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return false;
+        HuaweiStressParser.StressData calib = StressSync.loadCalib(app);
+        if (enabled && (calib == null || calib.score == 0 || calib.features.size() != 12)) return false;
+        stressSwitchOff = !enabled;
+        try {
+            r.sendOnly(new Stress.AutomaticStress.Request(r.params(), (byte) (enabled ? 1 : 2),
+                    enabled ? calib.score : (byte) 0,
+                    enabled ? calib.features : null,
+                    enabled ? (int) (calib.endTime / 1000L) : 0));
+            Probe.post("hwstress", "switch | " + (enabled ? "on" : "off"));
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwstress", "switch fail | " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
     /* ── 心跳直播：逐拍 RRI 流（service 0x19） ─────────────────────────────── */
 
     /**
@@ -258,6 +370,33 @@ public final class BandSession {
      * @return false when the link is not ready or the packet could not be built
      */
     public boolean sendNotification(String app, String title, String text, byte type) {
+        return sendNotification(app, title, text, type, 0, "", "", "");
+    }
+
+    /** Clear a notification card on the band when the phone notification is dismissed. */
+    public boolean removeNotification(byte type, String app, String key, int id,
+                                      String channel, String category) {
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return false;
+        try {
+            sendPkt(new Notifications.NotificationRemoveAction(r.params(), type,
+                    app == null ? "" : app, key == null ? "" : key, id,
+                    channel == null ? "" : channel, category == null ? "" : category));
+            Probe.post("hwnotify", "removed | " + app);
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwnotify", "remove fail | " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * Full notification push with the identifiers needed to clear the card later from the band.
+     * The extra arguments are metadata only; an empty key/id keeps the simple path identical.
+     */
+    public boolean sendNotification(String app, String title, String text, byte type,
+                                    int notificationId, String notificationKey,
+                                    String channelId, String category) {
         if (phase != PHASE_READY || runner == null) return false;
         try {
             RequestRunner r = runner;
@@ -274,6 +413,11 @@ public final class BandSession {
                     text == null ? "" : text));
             Notifications.NotificationActionRequest.AdditionalParams extra =
                     new Notifications.NotificationActionRequest.AdditionalParams();
+            extra.notificationId = notificationId;
+            extra.notificationKey = notificationKey == null ? "" : notificationKey;
+            extra.channelId = channelId == null ? "" : channelId;
+            extra.category = category == null ? "" : category;
+            extra.supportsRemoveSingle = true;
             short msgId = (short) (System.currentTimeMillis() & 0x7FFF);
             HuaweiPacket pk = new Notifications.NotificationActionRequest(
                     r.params(), msgId, type, content, sender, extra);
@@ -423,6 +567,17 @@ public final class BandSession {
                 else { wxAckOnly = true; kick.offer(Boolean.TRUE); }
             } else if (svc == 0x25) {                                      // music page
                 onMusicPacket(p);
+            } else if (svc == 0x0b && cmd == 0x01) {                       // find phone
+                boolean start = p.getTlv() != null && p.getTlv().getBoolean(0x01, false);
+                try { hooks.onFindPhone(start); } catch (Throwable ignored) { }
+                HuaweiLink l = link;
+                if (l != null) for (byte[] s : new FindPhone.StopRequest(a.getParamsProvider()).serialize()) l.send(s);
+                Probe.post("hwlink", "findPhone | start=" + start);
+            } else if (svc == 0x01 && cmd == (DeviceConfig.BatteryLevel.id_change & 0xFF)
+                    && p instanceof DeviceConfig.BatteryLevel.Response) {
+                int level = ((DeviceConfig.BatteryLevel.Response) p).level & 0xFF;
+                try { hooks.onBandBattery(level); } catch (Throwable ignored) { }
+                Probe.post("hwlink", "bandBattery | " + level + "%");
             } else {
                 noteUnhandled(svc, cmd, p);
             }
@@ -610,7 +765,7 @@ public final class BandSession {
                 stress.merge(sr);
                 lastStressAt = System.currentTimeMillis();
             }
-            if (!autoStressSent && StressSync.loadCalib(app) != null) {
+            if (!stressSwitchOff && !autoStressSent && StressSync.loadCalib(app) != null) {
                 autoStressSent = ssy.enableAuto(null);
             }
 

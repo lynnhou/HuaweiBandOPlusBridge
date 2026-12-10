@@ -32,8 +32,10 @@ import java.util.List;
 import java.util.Objects;
 
 
+import io.github.bandbridge.core.proto.packets.Alarms;
 import io.github.bandbridge.core.proto.packets.App;
 import io.github.bandbridge.core.proto.packets.DataSync;
+import io.github.bandbridge.core.proto.packets.FindPhone;
 import io.github.bandbridge.core.proto.packets.P2P;
 import io.github.bandbridge.core.proto.packets.HrRriTest;
 import io.github.bandbridge.core.proto.packets.FileUpload;
@@ -43,6 +45,7 @@ import io.github.bandbridge.core.proto.packets.DeviceConfig;
 import io.github.bandbridge.core.proto.packets.FileDownloadService2C;
 import io.github.bandbridge.core.proto.packets.FitnessData;
 import io.github.bandbridge.core.proto.packets.Notifications;
+import io.github.bandbridge.core.proto.packets.Stress;
 import io.github.bandbridge.core.proto.CheckSums;
 
 public class HuaweiPacket {
@@ -481,6 +484,28 @@ public class HuaweiPacket {
                         this.isEncrypted = this.attemptDecrypt(); // Helps with debugging
                         return this;
                 }
+            case Alarms.id:   // 0x08 — two-way alarm clock sync
+                switch (this.commandId) {
+                    case Alarms.EventAlarmsList.id:
+                        return new Alarms.EventAlarmsList.Response(paramsProvider).fromPacket(this);
+                    case Alarms.SmartAlarmList.id:
+                        return new Alarms.SmartAlarmList.Response(paramsProvider).fromPacket(this);
+                    default:
+                        this.isEncrypted = this.attemptDecrypt();
+                        return this;
+                }
+            case FindPhone.id:   // 0x0b — band asks the phone to ring
+                if (this.commandId == FindPhone.Response.id)
+                    return new FindPhone.Response(paramsProvider).fromPacket(this);
+                this.isEncrypted = this.attemptDecrypt();
+                return this;
+            case Stress.id:   // 0x20/0x09 — automatic stress switch acknowledgement
+                if (this.commandId == Stress.AutomaticStress.id) {
+                    this.isEncrypted = this.attemptDecrypt();
+                    return this;
+                }
+                this.isEncrypted = this.attemptDecrypt();
+                return this;
             case Notifications.id:
                 switch (this.commandId) {
                     case Notifications.NotificationConstraints.id:

@@ -45,10 +45,17 @@ jobs:
           unzip -l "$APK" | grep -E 'META-INF/xposed/(java_init.list|module.prop|scope.list)'
           unzip -l "$APK" | grep -E 'classes.*\.dex' | head -5
           # Bundled Huawei device pictures must ship in the APK (no Xiaomi download).
-          unzip -l "$APK" | grep -E 'assets/huawei_(band9|watch)\.png'
+          unzip -l "$APK" | grep -E 'assets/huawei_(band9|band10|band11|watch)\.png'
           # Resource copies feed the android.resource:// URI used by the Health card.
           test -s app/src/main/res/drawable-nodpi/huawei_band9.png
+          test -s app/src/main/res/drawable-nodpi/huawei_band10.png
+          test -s app/src/main/res/drawable-nodpi/huawei_band11.png
           test -s app/src/main/res/drawable-nodpi/huawei_watch.png
+          # Bottom navigation glass drawables and the new manifest receivers are part of the UI.
+          test -s app/src/main/res/drawable/nav_glass.xml
+          test -s app/src/main/res/drawable/nav_pill.xml
+          grep -q 'FindPhoneBridge\$StopReceiver' app/src/main/AndroidManifest.xml
+          grep -q 'SleepAutomation\$RestoreReceiver' app/src/main/AndroidManifest.xml
           # Debug and release share this committed key: every build has the same
           # certificate, so updates install in place and never wipe band pairing.
           test -s app/o2o-debug.keystore
@@ -63,6 +70,6 @@ jobs:
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: o2o-1.0.1-release
+          name: o2o-1.1.0-release
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error

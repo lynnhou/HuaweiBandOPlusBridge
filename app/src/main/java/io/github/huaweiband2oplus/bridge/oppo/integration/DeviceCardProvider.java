@@ -258,9 +258,8 @@ public final class DeviceCardProvider extends ContentProvider {
      */
     private static String resourceIcon(
             io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
-        boolean watch = BandCatalog.watchForm(shapeModel(state));
         return "android.resource://" + SELF_PKG + "/drawable/"
-                + (watch ? "huawei_watch" : "huawei_band9");
+                + BandCatalog.deviceImage(shapeModel(state));
     }
 
     @Override public String getType(Uri uri) {

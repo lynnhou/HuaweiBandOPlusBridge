@@ -2,6 +2,8 @@ package io.github.huaweiband2oplus.bridge;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -41,8 +43,12 @@ public final class OpenMeteoWeather {
     private static final int TIMEOUT_MS = 8_000;
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
     private static final AtomicBoolean IN_FLIGHT = new AtomicBoolean(false);
+    private static volatile Runnable onUpdated;
 
     private OpenMeteoWeather() {}
+
+    /** Called (on the main thread) whenever a fresh forecast was stored. */
+    public static void setOnUpdated(Runnable callback) { onUpdated = callback; }
 
     /** Kick off a background refresh. Repeated calls inside the TTL are ignored. */
     public static void prefetch(Context context, String city) {
@@ -98,6 +104,16 @@ public final class OpenMeteoWeather {
         if (!Double.isFinite(lat) || !Double.isFinite(lon) || !city.isEmpty()
                 && !city.equals(p.getString("city", ""))) {
             double[] geo = geocode(city);
+            if (geo == null && (!Double.isFinite(lat) || !Double.isFinite(lon))) {
+                // OPPO's weather snapshot is often unavailable, leaving us with no city name.
+                // A keyless IP geolocation is enough for a 0.1-degree forecast; it never
+                // uploads band data and is only used once until a city is known.
+                String[] byIp = geocodeByIp();
+                if (byIp != null) {
+                    geo = new double[]{Double.parseDouble(byIp[0]), Double.parseDouble(byIp[1])};
+                    if (city.isEmpty()) city = byIp[2] == null ? "" : byIp[2];
+                }
+            }
             if (geo == null) {
                 // Keep the last known coordinates: a geocoding failure must not discard a
                 // perfectly good cached forecast.
@@ -113,7 +129,7 @@ public final class OpenMeteoWeather {
                 + "&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,"
                 + "wind_speed_10m,wind_direction_10m"
                 + "&hourly=temperature_2m,weather_code,precipitation_probability"
-                + "&daily=weather_code,temperature_2m_max,temperature_2m_min"
+                + "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset"
                 + "&timezone=auto&forecast_days=7&forecast_hours=24";
         JSONObject raw = new JSONObject(get(url));
         JSONObject payload = convert(raw, city);
@@ -121,6 +137,8 @@ public final class OpenMeteoWeather {
         p.edit().putString("payload", payload.toString())
                 .putLong("updatedAtMs", System.currentTimeMillis())
                 .putString("city", city).apply();
+        Runnable callback = onUpdated;
+        if (callback != null) new Handler(Looper.getMainLooper()).post(callback);
     }
 
     private static double[] geocode(String city) {
@@ -135,6 +153,22 @@ public final class OpenMeteoWeather {
                     first.optDouble("longitude", Double.NaN)};
         } catch (Throwable failure) {
             Log.w(TAG, "geocode failed: " + failure);
+            return null;
+        }
+    }
+
+    /** Coarse, keyless location fallback: {lat, lon, city}. */
+    private static String[] geocodeByIp() {
+        try {
+            JSONObject j = new JSONObject(get("https://ipapi.co/json/"));
+            String lat = j.optString("latitude", "");
+            String lon = j.optString("longitude", "");
+            if (lat.isEmpty() || lon.isEmpty()) return null;
+            if (!Double.isFinite(Double.parseDouble(lat)) || !Double.isFinite(Double.parseDouble(lon)))
+                return null;
+            return new String[]{lat, lon, j.optString("city", "")};
+        } catch (Throwable failure) {
+            Log.w(TAG, "ip geolocation failed: " + failure);
             return null;
         }
     }
@@ -159,6 +193,8 @@ public final class OpenMeteoWeather {
             JSONArray dCode = dailyIn.optJSONArray("weather_code");
             JSONArray dMax = dailyIn.optJSONArray("temperature_2m_max");
             JSONArray dMin = dailyIn.optJSONArray("temperature_2m_min");
+            JSONArray dRise = dailyIn.optJSONArray("sunrise");
+            JSONArray dSet = dailyIn.optJSONArray("sunset");
             JSONArray daily = new JSONArray();
             if (dTime != null) {
                 for (int i = 0; i < dTime.length() && i < 7; i++) {
@@ -168,6 +204,14 @@ public final class OpenMeteoWeather {
                     d.put("max", round(dMax == null ? 0 : dMax.optDouble(i, 0)));
                     d.put("min", round(dMin == null ? 0 : dMin.optDouble(i, 0)));
                     d.put("code", dCode == null ? 2 : dCode.optInt(i, 2));
+                    if (dRise != null && !dRise.isNull(i)) {
+                        try { d.put("rise", LocalDateTime.parse(dRise.getString(i)).atZone(zone).toEpochSecond()); }
+                        catch (Throwable ignored) { }
+                    }
+                    if (dSet != null && !dSet.isNull(i)) {
+                        try { d.put("set", LocalDateTime.parse(dSet.getString(i)).atZone(zone).toEpochSecond()); }
+                        catch (Throwable ignored) { }
+                    }
                     daily.put(d);
                 }
             }

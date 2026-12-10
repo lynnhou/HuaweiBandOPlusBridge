@@ -94,8 +94,8 @@ public final class DeviceImageStore {
                 && current.isFile() && current.length() > 0;
         if (ready) return false;
 
-        String asset = shape.equals("watch")
-                ? "huawei_watch.png" : "huawei_band9.png";
+        String display = state.getString("name", "");
+        String asset = BandCatalog.deviceImage(display.isEmpty() ? model : display) + ".png";
         File dir = new File(context.getFilesDir(), "device-image");
         if (!dir.isDirectory() && !dir.mkdirs()) {
             SessionLog.line(context, "bridge DEVICE_IMAGE_UNAVAILABLE DEVICE_IMAGE_STORE");

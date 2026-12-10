@@ -172,6 +172,49 @@ public final class BridgePrefs {
 
     public static long keepaliveAt(Context context) { return prefs(context).getLong("keepaliveAt", 0); }
 
+    /* ── 闹钟 / 压力开关 / 电量 / 通知策略 ───────────────────────────────── */
+
+    /** User's intent for the band's automatic stress switch; re-applied on every connect. */
+    public static void setStressSwitch(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("stressSwitch", enabled).apply();
+    }
+    public static boolean stressSwitch(Context context) { return prefs(context).getBoolean("stressSwitch", true); }
+
+    /** Last alarm list read from / written to the band (JSON text). */
+    public static void setAlarms(Context context, String json) {
+        prefs(context).edit().putString("alarms", json == null ? "" : json).apply();
+    }
+    public static String alarms(Context context) { return prefs(context).getString("alarms", ""); }
+
+    /** Next alarm reported by ColorOS Clock, mirrored to band slot 1. */
+    public static void setNextAlarm(Context context, String text) {
+        prefs(context).edit().putString("nextAlarm", text == null ? "" : text).apply();
+    }
+    public static String nextAlarm(Context context) { return prefs(context).getString("nextAlarm", ""); }
+
+    public static void setBandBattery(Context context, int level) {
+        prefs(context).edit().putInt("bandBattery", level).apply();
+    }
+    public static int bandBattery(Context context) { return prefs(context).getInt("bandBattery", -1); }
+
+    /** Optional: trigger phone DND + pause media when the band detects sleep. */
+    public static void setSleepAutomation(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("sleepAutomation", enabled).apply();
+    }
+    public static boolean sleepAutomation(Context context) { return prefs(context).getBoolean("sleepAutomation", false); }
+
+    /** Optional: keep only the newest notification per app while the band is disconnected. */
+    public static void setNotifyBuffer(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("notifyBuffer", enabled).apply();
+    }
+    public static boolean notifyBuffer(Context context) { return prefs(context).getBoolean("notifyBuffer", true); }
+
+    /** Human-readable forecast status for the weather diagnostic row. */
+    public static void setForecastInfo(Context context, String text) {
+        prefs(context).edit().putString("forecastInfo", text == null ? "" : text).apply();
+    }
+    public static String forecastInfo(Context context) { return prefs(context).getString("forecastInfo", ""); }
+
     public static String device(Context context) {
         return prefs(context).getString("device", "");
     }

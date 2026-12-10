@@ -35,13 +35,21 @@ public final class BandCatalog {
      * compared case-insensitively. Keys are lowercase.
      */
     private static final String[][] CODENAMES = {
-            // --- Band series ---
-            {"kimi", "华为手环 9"}, {"kim-b19", "华为手环 9"}, {"kim-b29", "华为手环 9"},
-            {"kim", "华为手环 9"},
-            {"nora", "华为手环 10"}, {"nor-b19", "华为手环 10"}, {"nor-b29", "华为手环 10"},
+            // --- Band series (official model codes, per Huawei support tables) ---
+            // Band 6 FRA-B19/B29 · Band 7 LEA-B19/B29 · Band 8 ASK-B19/B29
+            // Band 9 KIM-B19/B29 · Band 10 NOR-B19/B29/B39 · Band 11 CDY-B19/B29/B39, 11 Pro CDY-B59
+            {"cdy", "华为手环 11"}, {"cdy-b19", "华为手环 11"}, {"cdy-b29", "华为手环 11"},
+            {"cdy-b39", "华为手环 11"}, {"cdy-b59", "华为手环 11 Pro"},
+            {"nora", "华为手环 10"}, {"nor", "华为手环 10"},
+            {"nor-b19", "华为手环 10"}, {"nor-b29", "华为手环 10"}, {"nor-b39", "华为手环 10"},
+            {"kimi", "华为手环 9"}, {"kim", "华为手环 9"},
+            {"kim-b19", "华为手环 9"}, {"kim-b29", "华为手环 9"},
+            {"ask", "华为手环 8"}, {"ask-b19", "华为手环 8"}, {"ask-b29", "华为手环 8"},
             {"band-b19", "华为手环 8"}, {"band8", "华为手环 8"},
             {"leah", "华为手环 8"}, {"leah-b19", "华为手环 8"},
+            {"lea", "华为手环 7"}, {"lea-b19", "华为手环 7"}, {"lea-b29", "华为手环 7"},
             {"frida", "华为手环 7"}, {"frida-b19", "华为手环 7"},
+            {"fra", "华为手环 6"}, {"fra-b19", "华为手环 6"}, {"fra-b29", "华为手环 6"},
             {"tony", "华为手环 6"}, {"tony-b19", "华为手环 6"},
             {"stefan", "华为手环 6"}, {"stefan-b19", "华为手环 6"},
             {"argo", "华为手环 6"}, {"argo-b19", "华为手环 6"},
@@ -148,6 +156,15 @@ public final class BandCatalog {
         return watchForm(model) ? "default_watch" : "default_wristband";
     }
 
+    /** Bundled device render for OPPO Health: Band 9 / 10 / 11, or the watch render. */
+    public static String deviceImage(String model) {
+        if (watchForm(model)) return "huawei_watch";
+        String n = normalize(model);
+        if (n.contains("11")) return "huawei_band11";
+        if (n.contains("10")) return "huawei_band10";
+        return "huawei_band9";
+    }
+
     /** GT / WATCH / Ultimate use the watch tile and call routing; bands and FIT do not. */
     public static boolean watchForm(String model) {
         if (model == null || model.isBlank()) return false;
@@ -169,6 +186,7 @@ public final class BandCatalog {
         String lower = raw.trim().toLowerCase(Locale.ROOT);
         // Strip a trailing "-XXXX" / "_XXXX" radio suffix, and any dotted model id tail.
         String head = lower.replaceAll("[-_][0-9a-z]{2,6}$", "");
+        if (lower.startsWith("cdy-b59")) return "华为手环 11 Pro";
         for (String[] row : CODENAMES) {
             if (lower.equals(row[0]) || head.equals(row[0])
                     || lower.startsWith(row[0] + "-") || lower.startsWith(row[0] + "_")) {

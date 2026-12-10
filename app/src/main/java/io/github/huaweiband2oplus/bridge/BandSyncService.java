@@ -52,11 +52,41 @@ public final class BandSyncService extends Service {
 
     public static boolean isRunning() { return running; }
 
+    /** Live session accessor used by the alarm / tools UI. Never keep the returned object. */
+    public static BandSession session() {
+        BandSyncService current = instance;
+        return current == null ? null : current.session;
+    }
+
+    public static boolean isConnected() {
+        BandSession s = session();
+        return s != null && s.isReady();
+    }
+
     /** Called by the notification listener; safe when the service is not running. */
     public static boolean pushNotification(String app, String title, String text, byte type) {
+        return pushNotification(app, title, text, type, 0, "", "", "");
+    }
+
+    public static boolean pushNotification(String app, String title, String text, byte type,
+                                           int id, String key, String channel, String category) {
+        BandSession s = session();
+        return s != null && s.sendNotification(app, title, text, type, id, key, channel, category);
+    }
+
+    public static void removeNotification(byte type, String app, String key, int id,
+                                          String channel, String category) {
+        BandSession s = session();
+        if (s != null) s.removeNotification(type, app, key, id, channel, category);
+    }
+
+    /** Re-apply the user's stress switch after every reconnect (Huawei Health does the same). */
+    public static void reapplyStressSwitch() {
         BandSyncService current = instance;
         BandSession s = current == null ? null : current.session;
-        return s != null && s.sendNotification(app, title, text, type);
+        if (s == null || !s.isReady()) return;
+        try { s.setStressEnabled(BridgePrefs.stressSwitch(current.getApplicationContext())); }
+        catch (Throwable ignored) { }
     }
 
     /** Triggered from the tools dialog; starts a 60 s on-band stress calibration. */
@@ -91,10 +121,19 @@ public final class BandSyncService extends Service {
         // snapshot on the first weather read; this call retries with the cached city).
         try { HuaweiWeatherSource.refreshForecast(getApplicationContext()); }
         catch (Throwable ignored) { }
+        // A fresh 7-day forecast must reach the band immediately; waiting for the next
+        // hourly weather send was why the band's "next days" page stayed blank.
+        OpenMeteoWeather.setOnUpdated(() -> {
+            BridgePrefs.setForecastInfo(this, HuaweiWeatherSource.describe(this));
+            BandSession s = session;
+            if (s != null && s.isReady() && hintHandler != null) hintHandler.post(s::weatherChanged);
+        });
+        BridgePrefs.setForecastInfo(this, HuaweiWeatherSource.describe(this));
         scheduleHeartbeat(0L);
         // Phone media session -> band music page. The listener is a plain callback, so the
         // service can be destroyed without leaking it.
         PhoneMediaBridge.setListener(this::onMediaChanged);
+        BatteryBridge.register(this);
         scheduleWatchdog();
     }
 
@@ -168,6 +207,12 @@ public final class BandSyncService extends Service {
                             "content://io.github.huaweiband2oplus.bridge.oppo.devices/bandDisplay"), null);
                 }
             } catch (Throwable ignored) { }
+            if (ready && s != null) {
+                int level = s.battery();
+                if (level >= 0 && level != BridgePrefs.bandBattery(BandSyncService.this))
+                    BatteryBridge.onBand(BandSyncService.this, level);
+                AlarmBridge.syncAsync(BandSyncService.this);
+            }
             hintHandler.postDelayed(this, LINK_HEARTBEAT_MS);
         }
     };
@@ -238,6 +283,7 @@ public final class BandSyncService extends Service {
         if (!running) return;
         HuaweiWeatherSource.requestRefresh(BandSyncService.this);
         HuaweiWeatherSource.refreshForecast(BandSyncService.this);
+        BridgePrefs.setForecastInfo(this, HuaweiWeatherSource.describe(this));
         BandSession s = session;
         if (s != null && s.isReady()) s.weatherChanged();
         scheduleWeather(WEATHER_PERIOD_MS);
@@ -305,6 +351,10 @@ public final class BandSyncService extends Service {
                                 s.nowPlayingChanged();
                                 HuaweiWeatherSource.requestRefresh(BandSyncService.this);
                                 HuaweiWeatherSource.refreshForecast(BandSyncService.this);
+                                // Re-send the user's stress switch every session, like Huawei Health does.
+                                reapplyStressSwitch();
+                                AlarmBridge.syncAsync(BandSyncService.this);
+                                BridgeNotificationListener.flushBuffer();
                                 // Publish "connected" immediately, not up to 20 s later.
                                 scheduleHeartbeat(0L);
                             });
@@ -348,6 +398,15 @@ public final class BandSyncService extends Service {
                     PhoneMediaBridge.dispatchKey(BandSyncService.this, button);
                 }
 
+                @Override public void onFindPhone(boolean start) {
+                    if (start) FindPhoneBridge.start(BandSyncService.this);
+                    else FindPhoneBridge.stop(BandSyncService.this);
+                }
+
+                @Override public void onBandBattery(int level) {
+                    BatteryBridge.onBand(BandSyncService.this, level);
+                }
+
                 @Override public void onCalibration(String state, int a, int b) {
                     String text = switch (state) {
                         case "measuring" -> "压力校准中：请静坐 " + a + " 秒（已采 " + b + " 拍）";
@@ -374,6 +433,8 @@ public final class BandSyncService extends Service {
     @Override public void onDestroy() {
         running = false;
         PhoneMediaBridge.setListener(null);
+        BatteryBridge.unregister(this);
+        FindPhoneBridge.stop(this);
         cancelWatchdog();
         if (hintHandler != null) hintHandler.removeCallbacksAndMessages(null);
         if (weatherObserver != null) {

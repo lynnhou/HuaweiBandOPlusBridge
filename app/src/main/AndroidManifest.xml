@@ -21,6 +21,10 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Band's "find phone" button rings and vibrates the handset. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Optional sleep linkage: only usable after the user grants Do Not Disturb access. -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <!-- Built-in Open-Meteo forecast fills the band's multi-day / hourly pages when the
          Health snapshot only carries current conditions. No API key, no account. -->
     <uses-permission android:name="android.permission.INTERNET" />
@@ -64,6 +68,16 @@
              keys live in SharedPreferences and survive an update; without this receiver the
              process kill during the update left the band disconnected until the user tapped
              "connect" again. -->
+        <!-- Stop the "find phone" ring from the notification action. -->
+        <receiver
+            android:name=".FindPhoneBridge$StopReceiver"
+            android:exported="false" />
+
+        <!-- Restore the phone's interruption filter after sleep linkage. -->
+        <receiver
+            android:name=".SleepAutomation$RestoreReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

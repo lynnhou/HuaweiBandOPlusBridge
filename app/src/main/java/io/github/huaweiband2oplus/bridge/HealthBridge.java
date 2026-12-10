@@ -244,6 +244,7 @@ public final class HealthBridge {
                 enqueue(store, deviceId, "sleep_interval", fall, wake,
                         wake - fall, "sleep", zoneId, true, null, stats);
             }
+            try { SleepAutomation.onNights(context, nights); } catch (Throwable ignored) { }
         } catch (Throwable failure) {
             Log.w(TAG, "sleep sync failed", failure);
             if (stats.firstError == null) stats.firstError = "睡眠：" + failure.getClass().getSimpleName();

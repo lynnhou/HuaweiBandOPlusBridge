@@ -67,6 +67,19 @@ public final class PhoneMediaBridge {
 
     public static void setListener(Listener l) { listener = l; }
 
+    /** Pause the current media session (used by optional sleep linkage). */
+    public static void pause() {
+        main.post(() -> {
+            MediaController c = controller;
+            MediaController.TransportControls tc = c == null ? null : c.getTransportControls();
+            Context ctx = host;
+            if (tc != null) {
+                try { tc.pause(); return; } catch (Throwable ignored) { }
+            }
+            if (ctx != null) mediaKey(ctx.getApplicationContext(), KeyEvent.KEYCODE_MEDIA_PAUSE);
+        });
+    }
+
     private static final MediaController.Callback mediaCallback = new MediaController.Callback() {
         @Override public void onPlaybackStateChanged(PlaybackState state) { publish(); }
         @Override public void onMetadataChanged(MediaMetadata metadata) { publish(); }

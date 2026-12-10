@@ -95,8 +95,12 @@ public final class HuaweiWeatherSource {
             JSONArray hours = health.optJSONArray("hourly");
             JSONArray fDays = forecast.optJSONArray("daily");
             JSONArray fHours = forecast.optJSONArray("hourly");
-            if (fDays != null && (days == null || days.length() < 3)) health.put("daily", fDays);
-            if (fHours != null && (hours == null || hours.length() < 6)) health.put("hourly", fHours);
+            // The band's "next days" page is blank whenever a day has no timestamp or no
+            // icon/temperature pair. OPPO's snapshot frequently has 1-2 short rows with
+            // timeMs=0, so a plain length check is not enough: validate every entry and
+            // replace the whole array with our 7-day source when anything is missing.
+            if (fDays != null && !validDays(days)) health.put("daily", fDays);
+            if (fHours != null && !validHours(hours)) health.put("hourly", fHours);
 
             JSONObject today = health.optJSONObject("today");
             JSONObject fToday = forecast.optJSONObject("today");
@@ -118,6 +122,39 @@ public final class HuaweiWeatherSource {
             Log.w(TAG, "weather merge failed: " + failure);
         }
         return health;
+    }
+
+    private static boolean validDays(JSONArray days) {
+        if (days == null || days.length() < 3) return false;
+        for (int i = 0; i < days.length(); i++) {
+            JSONObject d = days.optJSONObject(i);
+            if (d == null || d.optLong("t", 0) <= 0 || d.optInt("code", -1) < 0
+                    || !Double.isFinite(d.optDouble("max", Double.NaN))
+                    || !Double.isFinite(d.optDouble("min", Double.NaN))) return false;
+        }
+        return true;
+    }
+
+    private static boolean validHours(JSONArray hours) {
+        if (hours == null || hours.length() < 6) return false;
+        for (int i = 0; i < hours.length(); i++) {
+            JSONObject h = hours.optJSONObject(i);
+            if (h == null || h.optLong("t", 0) <= 0 || h.optInt("code", -1) < 0
+                    || !Double.isFinite(h.optDouble("temp", Double.NaN))) return false;
+        }
+        return true;
+    }
+
+    /** Short status string for the weather diagnostic row. */
+    public static String describe(Context context) {
+        JSONObject w = OpenMeteoWeather.read(context);
+        long updated = OpenMeteoWeather.updatedAt(context);
+        if (w == null || updated <= 0) return "独立预报尚未获取";
+        int days = w.optJSONArray("daily") == null ? 0 : w.optJSONArray("daily").length();
+        int hours = w.optJSONArray("hourly") == null ? 0 : w.optJSONArray("hourly").length();
+        long minutes = Math.max(0, (System.currentTimeMillis() - updated) / 60_000L);
+        return days + " 天 · " + hours + " 小时 · " + minutes + " 分钟前更新"
+                + (OpenMeteoWeather.city(context).isEmpty() ? " · IP 定位" : " · " + OpenMeteoWeather.city(context));
     }
 
     private static JSONObject convert(JSONObject s) throws Exception {
