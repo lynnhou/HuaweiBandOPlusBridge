@@ -646,15 +646,27 @@ public final class BandSession {
                 try { hooks.onNotificationDismissed(app, key, id, channel, category); } catch (Throwable ignored) { }
                 Probe.post("hwnotify", "band dismissed | " + app + " key=" + key);
             } else if (svc == 0x02 && cmd == 0x04) {                       // 手环端通知状态变化（如电话接起/拒接）
+                boolean status = false;
                 try {
                     HuaweiTLV t = p.getTlv();
-                    boolean status = t != null && t.contains(0x02) && Boolean.TRUE.equals(t.getBoolean(0x02));
-                    // 手环说电话已接起/结束 → 手机也停掉对应的通知
-                    if (status) {
-                        try { hooks.onNotificationDismissed("电话", "", 0, "", "call"); } catch (Throwable ignored) { }
+                    if (t != null) {
+                        // Status may be at top level (0x02) or inside 0x81 sub-TLV
+                        // (Gadgetbridge's NotificationStateRequest puts it at 0x81/0x02).
+                        if (t.contains(0x02)) {
+                            status = Boolean.TRUE.equals(t.getBoolean(0x02));
+                        } else {
+                            HuaweiTLV inner = t.getObject(0x81);
+                            if (inner != null && inner.contains(0x02)) {
+                                status = Boolean.TRUE.equals(inner.getBoolean(0x02));
+                            }
+                        }
                     }
                 } catch (Throwable ignored) { }
-                Probe.post("hwnotify", "band state change | status=" + (p.getTlv() != null && p.getTlv().contains(0x02) && Boolean.TRUE.equals(p.getTlv().getBoolean(0x02))));
+                // 手环说电话已接起/结束 → 手机也停掉对应的通知
+                if (status) {
+                    try { hooks.onNotificationDismissed("电话", "", 0, "", "call"); } catch (Throwable ignored) { }
+                }
+                Probe.post("hwnotify", "band state change | status=" + status);
             } else if (svc == 0x01 && cmd == (DeviceConfig.BatteryLevel.id_change & 0xFF)
                     && p instanceof DeviceConfig.BatteryLevel.Response) {
                 int level = ((DeviceConfig.BatteryLevel.Response) p).level & 0xFF;
