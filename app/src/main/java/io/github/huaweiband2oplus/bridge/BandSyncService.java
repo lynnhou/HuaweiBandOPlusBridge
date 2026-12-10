@@ -88,14 +88,13 @@ public final class BandSyncService extends Service {
     public static void stopAlarmRinging() {
         BandSession s = session();
         if (s == null) return;
-        // Clear all alarms → band stops ringing
         s.clearAlarms();
-        // Re-send the current alarm list so future alarms still work
-        hintHandler.post(BandSyncService.this::syncAlarmsAfterClear);
-    }
-
-    private void syncAlarmsAfterClear() {
-        try { AlarmBridge.syncNow(this); } catch (Throwable ignored) { }
+        BandSyncService current = instance;
+        if (current != null && current.hintHandler != null) {
+            current.hintHandler.post(() -> {
+                try { AlarmBridge.syncNow(current); } catch (Throwable ignored) { }
+            });
+        }
     }
 
     /** Re-apply the user's stress switch after every reconnect (Huawei Health does the same). */
