@@ -2,7 +2,8 @@
 
 > **阅读对象**：接手本仓库开发 / 维护的工程师（或下一次接手的 AI）。
 > **文档目的**：不依赖口述、不翻聊天记录，读完本文即可知道「这个项目是什么、为什么存在、怎么跑起来、代码在哪、已经做到哪一步、下一步该干什么」。
-> **版本基线**：`v1.3.1` / `versionCode 13` / 提交 `a6516c2` / 2026-12-10。
+> **版本基线**：`v1.3.1` / `versionCode 13` / 功能代码提交 `a6516c2`，交接文档与 Release 发布流程提交 `b06e13b` / 2026-12-10。
+> **正式版下载**：[GitHub Releases · v1.3.1](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.1)（页面可直接下载 APK 与 SHA256 / MD5 校验和）。
 > **配套文档**：面向使用者的安装与功能说明见 [`README.md`](README.md)；本文面向开发者，两篇内容不重复。
 > **开源协议**：AGPL-3.0-or-later，第三方来源见 `NOTICE.md`。本项目由 AI 辅助开发，非华为 / OPPO 官方产品，未获任何厂商授权。
 
@@ -275,7 +276,9 @@ storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android'
 | nightly.link（免登录） | `https://nightly.link/lynnhou/HuaweiBandOPlusBridge/workflows/build/master/o2o-1.3.1-release.zip`（下载可能较慢，需断点续传 `curl -C -`） |
 | 本地归档 | `work/target/release/`（已被 `.gitignore` 忽略，**APK 不入库**） |
 
-v1.3.1 参考值：大小 `11,314,210` 字节、MD5 `1001257a5d93d8acfd396021c908ed87`、CI run `48495326190`（#22）全绿、提交 `a6516c2`。
+v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节、MD5 `6e11691f562378067a76bee8c3199d9e`、SHA-256 `537424832a83e1740df79d4d172ab7a3dac978eb4f92622e09ed458a23ca9c23`、v2 证书 `fe9078f2…`；Release workflow run `48501926395` 全绿，tag `v1.3.1` 指向 `b06e13b`，非 draft / 非 prerelease。
+
+> 另有一个由 `build.yml` run `48495326190`（#22）产出的同版本 APK（MD5 `1001257a5d93d8acfd396021c908ed87`）。两者**大小相同、v2 证书相同**（可互相覆盖安装、不掉配对），但内容因 CI 重建时的时间戳差异而不同，故 MD5 不同。**以 Release 页面附件及其 `SHA256SUMS.txt` 为准**。
 
 ---
 
@@ -399,7 +402,7 @@ v1.3.1 参考值：大小 `11,314,210` 字节、MD5 `1001257a5d93d8acfd396021c90
 
 ## 8. 交接检查清单（交付前自检）
 
-- [ ] `git status` 干净，最新提交与 §0 版本基线一致。
+- [ ] `git status` 干净；`build.yml` 与 `release.yml` 最近一次运行全绿。
 - [ ] `bash ./selftest.sh` 298 项通过；`build.yml` 全绿。
 - [ ] `app/build.gradle` / `module.prop` / `strings.xml` / `build.yml` / `README.md` / `HANDOFF.md` 版本号一致。
 - [ ] GitHub Release `v1.3.1` 存在，`O2O-v1.3.1-release.apk` 可直接下载，校验和附件齐全。
