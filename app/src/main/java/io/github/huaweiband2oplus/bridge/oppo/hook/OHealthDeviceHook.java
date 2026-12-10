@@ -94,10 +94,20 @@ public final class OHealthDeviceHook {
             observeSnapshots(loader, true);
             resetSpaceSession();
             guardBandBond(loader);
-            // Remember the band to the bound-device list after the first snapshot arrives.
-            // observeSnapshots starts polling; give it a few seconds to populate `snapshot`.
-            worker.postDelayed(() -> {
-                try { rememberBand(loader); } catch (Throwable ignored) { }
+            // Remember the band to the bound-device list. Retry every 5 seconds for
+            // up to 5 attempts (25 seconds total) — the snapshot may not be ready on
+            // the first try because the bridge provider needs time to connect.
+            worker.postDelayed(new Runnable() {
+                int attempts = 0;
+                @Override public void run() {
+                    if (remembered != null && !remembered.isEmpty()) return; // already saved
+                    if (++attempts > 5) {
+                        HookRuntime.log("OHEALTH_REMEMBER_BAND_GIVE_UP");
+                        return;
+                    }
+                    try { rememberBand(loader); } catch (Throwable ignored) { }
+                    worker.postDelayed(this, 5_000L);
+                }
             }, 5_000L);
         } else {
             attempt("OHEALTH_RECONNECT_HOOK_UNAVAILABLE", () -> hookRetryConnect(loader));
