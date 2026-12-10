@@ -141,36 +141,38 @@ jobs:
                   text=True).strip()
           except Exception:
               commits = "- (见仓库提交历史)"
-          notes = f"""## O2O v{v} 正式版
-
-**O2O · 华为穿戴 → OPPO 健康**：让华为手环 / 手表在 OPPO / ColorOS 手机上脱离「华为运动健康」独立工作，通过 BLE 独占直连 + LSPosed 模块把健康数据写入 OPPO 健康，并桥接通知、天气、音乐、闹钟等互联能力。
-
-本附件 `O2O-v{v}-release.apk` 由本仓库源码经 GitHub Actions 使用**仓库内固定签名密钥**构建，与 v1.0.1 及之后所有版本证书一致，**可直接覆盖安装且不丢失手环配对**。
-
-### 安装要点
-
-1. 下载本页的 `O2O-v{v}-release.apk` 直接覆盖安装（3.3.0 及更早版本需先卸载一次）。
-2. **卸载或停用「华为运动健康」**：BLE 同一时间只允许一个 App 连接手环。
-3. 在 LSPosed 启用「O2O」，作用域勾选 `com.heytap.health`、`com.heytap.mydevices`、`com.coloros.alarmclock`，重启手机。
-4. 打开 O2O → 「连接」页授予「附近的设备」权限 → 点「开始连接手环」；首次按手环提示确认一次。
-5. 系统蓝牙设置里看不到手环是正常的：走 `FE86/FE01/FE02` 私有通道，不经过系统配对。
-
-完整步骤、界面导览与常见问题见仓库 [`README.md`](https://github.com/lynnhou/HuaweiBandOPlusBridge/blob/master/README.md)；架构、代码地图、坑位与发版流程见 [`HANDOFF.md`](https://github.com/lynnhou/HuaweiBandOPlusBridge/blob/master/HANDOFF.md)。
-
-### 本次相关提交
-
-{commits}
-
-### 校验
-
-同页附件 `SHA256SUMS.txt` / `MD5SUMS.txt` 为本 APK 的校验和。签名证书 v2 SHA-256 为 `fe9078f2d4c588a5ecb4107be9cbaa3478d40f8ae0a0615fe627a531c97af5be`。
-
-### 验证范围与免责
-
-目前仅在 **华为手环 9（KIM-B19 / KIM-B29）** 真机完成主要链路验证；手环 6–8 / 10 / 11 与 WATCH GT / FIT / Ultimate / WATCH 系列属于协议兼容扩展，尚未逐台真机确认。本项目由 AI 辅助开发，非华为 / OPPO 官方产品，未获厂商授权，按 AGPL-3.0-or-later 开源；健康数据仅供参考，不作医疗诊断依据，使用风险由使用者自行承担。
-"""
+          lines = [
+              f"## O2O v{v} 正式版",
+              "",
+              "**O2O · 华为穿戴 → OPPO 健康**：让华为手环 / 手表在 OPPO / ColorOS 手机上脱离「华为运动健康」独立工作，通过 BLE 独占直连 + LSPosed 模块把健康数据写入 OPPO 健康，并桥接通知、天气、音乐、闹钟等互联能力。",
+              "",
+              f"本附件 `O2O-v{v}-release.apk` 由本仓库源码经 GitHub Actions 使用**仓库内固定签名密钥**构建，与 v1.0.1 及之后所有版本证书一致，**可直接覆盖安装且不丢失手环配对**。",
+              "",
+              "### 安装要点",
+              "",
+              f"1. 下载本页的 `O2O-v{v}-release.apk` 直接覆盖安装（3.3.0 及更早版本需先卸载一次）。",
+              "2. **卸载或停用「华为运动健康」**：BLE 同一时间只允许一个 App 连接手环。",
+              "3. 在 LSPosed 启用「O2O」，作用域勾选 `com.heytap.health`、`com.heytap.mydevices`、`com.coloros.alarmclock`，重启手机。",
+              "4. 打开 O2O → 「连接」页授予「附近的设备」权限 → 点「开始连接手环」；首次按手环提示确认一次。",
+              "5. 系统蓝牙设置里看不到手环是正常的：走 `FE86/FE01/FE02` 私有通道，不经过系统配对。",
+              "",
+              "完整步骤、界面导览与常见问题见仓库 README.md；架构、代码地图、坑位与发版流程见 HANDOFF.md（均在仓库根目录）。",
+              "",
+              "### 本次相关提交",
+              "",
+              commits,
+              "",
+              "### 校验",
+              "",
+              "同页附件 `SHA256SUMS.txt` / `MD5SUMS.txt` 为本 APK 的校验和。签名证书 v2 SHA-256 为 `fe9078f2d4c588a5ecb4107be9cbaa3478d40f8ae0a0615fe627a531c97af5be`。",
+              "",
+              "### 验证范围与免责",
+              "",
+              "目前仅在 **华为手环 9（KIM-B19 / KIM-B29）** 真机完成主要链路验证；手环 6-8 / 10 / 11 与 WATCH GT / FIT / Ultimate / WATCH 系列属于协议兼容扩展，尚未逐台真机确认。本项目由 AI 辅助开发，非华为 / OPPO 官方产品，未获厂商授权，按 AGPL-3.0-or-later 开源；健康数据仅供参考，不作医疗诊断依据，使用风险由使用者自行承担。",
+          ]
+          notes = "\n".join(lines)
           with open("/tmp/notes.md", "w", encoding="utf-8") as f:
-              f.write(notes)
+              f.write(notes + "\n")
           print("Release notes written,", len(notes), "chars")
           PY
 
