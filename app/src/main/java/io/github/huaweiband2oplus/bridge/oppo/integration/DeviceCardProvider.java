@@ -196,6 +196,13 @@ public final class DeviceCardProvider extends ContentProvider {
         int bootCount = currentBootCount(getContext());
         try {
             var space = io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs.open(getContext(), "space-card");
+            // If Health has NOT confirmed a fresh card, never yield — the bridge card must stay.
+            // A stale yield flag from a previous boot/session must not hide the card.
+            if (!healthCardConfirmedFresh()) {
+                sessionYield = false;
+                space.edit().putBoolean("yield", false).putLong("yieldAtMs", 0L).commit();
+                return false;
+            }
             return yielded(space, bootCount, android.os.SystemClock.elapsedRealtime());
         } catch (RuntimeException ignored) {
             return false;
@@ -334,6 +341,41 @@ public final class DeviceCardProvider extends ContentProvider {
     }
 
     @Override public Bundle call(String method, String arg, Bundle extras) {
+        if ("forceCardRefresh".equals(method)) {
+            // Clear any stale yield/health flags so the card is always visible when registered.
+            requireReader();
+            long identity = Binder.clearCallingIdentity();
+            try {
+                sessionYield = false;
+                var space = io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs.open(getContext(), "space-card");
+                space.edit()
+                        .putBoolean("yield", false)
+                        .putLong("yieldAtMs", 0L)
+                        .putBoolean("healthPresent", false)
+                        .putLong("healthAtMs", 0L)
+                        .commit();
+                getContext().getContentResolver().notifyChange(URI, null);
+                // Also nudge the device space process with the refresh broadcasts.
+                String[] actions = {
+                        "oplus.devicecards.action.DEVICE_INFO",
+                        "oplus.devicecards.action.REFRESH_DEVICE_INFO",
+                        "oplus.devicecards.action.DEVICE_INFO_CHANGED"
+                };
+                for (String action : actions) {
+                    try {
+                        android.content.Intent intent = new android.content.Intent(action)
+                                .setPackage(HOST)
+                                .addFlags(android.content.Intent.FLAG_RECEIVER_REGISTERED_ONLY);
+                        getContext().sendBroadcast(intent);
+                    } catch (Throwable ignored) { }
+                }
+                Bundle result = new Bundle();
+                result.putBoolean("ok", true);
+                return result;
+            } finally {
+                Binder.restoreCallingIdentity(identity);
+            }
+        }
         if ("requestSync".equals(method)) {
             requireSyncCaller();
             long identity = Binder.clearCallingIdentity();

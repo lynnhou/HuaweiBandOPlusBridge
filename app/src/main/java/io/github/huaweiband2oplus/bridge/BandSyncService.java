@@ -38,6 +38,9 @@ public final class BandSyncService extends Service {
     private static final long LINK_HEARTBEAT_MS = 20_000L;
     /** Low-frequency watchdog: if ColorOS reclaims the FGS process, bring the bridge back. */
     private static final long WATCHDOG_INTERVAL_MS = 15L * 60_000L;
+    /** Refresh the device space card every 2 minutes so it stays visible. */
+    private static final long DEVICE_SPACE_REFRESH_MS = 2L * 60_000L;
+    private static volatile long lastDeviceSpaceRefresh;
     private static final Uri WEATHER_UPDATED = Uri.parse(
             "content://io.github.huaweiband2oplus.bridge.oppo.weather/snapshot");
 
@@ -109,6 +112,12 @@ public final class BandSyncService extends Service {
             Log.w(TAG, "foreground start unavailable: " + failure.getClass().getSimpleName());
         }
         takeNativeOwnership();
+        // Clear any stale yield flags so the device space card is visible from the start.
+        try {
+            getContentResolver().call(
+                    android.net.Uri.parse("content://io.github.huaweiband2oplus.bridge.oppo.devices/device_info_table_new"),
+                    "forceCardRefresh", null, null);
+        } catch (Throwable ignored) { }
         // An in-place update changes the picture URI. Bump the card revision once so every
         // Health / device-space process re-reads bandDisplay and drops its stale default icon.
         try {
@@ -241,6 +250,16 @@ public final class BandSyncService extends Service {
                 if (level >= 0 && level != BridgePrefs.bandBattery(BandSyncService.this))
                     BatteryBridge.onBand(BandSyncService.this, level);
                 AlarmBridge.syncAsync(BandSyncService.this);
+            }
+            // Periodically force-refresh the device space card so the band stays visible.
+            long now = System.currentTimeMillis();
+            if (now - lastDeviceSpaceRefresh >= DEVICE_SPACE_REFRESH_MS) {
+                lastDeviceSpaceRefresh = now;
+                try {
+                    getContentResolver().call(
+                            android.net.Uri.parse("content://io.github.huaweiband2oplus.bridge.oppo.devices/device_info_table_new"),
+                            "forceCardRefresh", null, null);
+                } catch (Throwable ignored) { }
             }
             hintHandler.postDelayed(this, LINK_HEARTBEAT_MS);
         }
@@ -400,6 +419,8 @@ public final class BandSyncService extends Service {
                                 BridgeNotificationListener.flushBuffer();
                                 // Publish "connected" immediately, not up to 20 s later.
                                 scheduleHeartbeat(0L);
+                                // Force-refresh the device space card so the band appears immediately.
+                                lastDeviceSpaceRefresh = 0;
                             });
                             yield "手环已连接，数据同步中";
                         }
@@ -449,6 +470,21 @@ public final class BandSyncService extends Service {
 
                 @Override public void onBandBattery(int level) {
                     BatteryBridge.onBand(BandSyncService.this, level);
+                }
+
+                @Override public void onNotificationDismissed(String app, String key, int id, String channel, String category) {
+                    // 手环端划掉通知 → 手机也停掉对应的系统通知
+                    try {
+                        Intent cancel = new Intent("io.github.huaweiband2oplus.bridge.CANCEL_NOTIFICATION")
+                                .setPackage(getPackageName())
+                                .putExtra("key", key == null ? "" : key)
+                                .putExtra("id", id)
+                                .putExtra("app", app == null ? "" : app)
+                                .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY);
+                        sendBroadcast(cancel);
+                        SyncLog.append(BandSyncService.this, "notify",
+                                "手环端划掉通知 · 手机同步取消 · " + app);
+                    } catch (Throwable ignored) { }
                 }
 
                 @Override public void onCalibration(String state, int a, int b) {

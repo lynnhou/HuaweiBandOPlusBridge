@@ -2,7 +2,11 @@ package io.github.huaweiband2oplus.bridge;
 
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -26,6 +30,11 @@ public final class BridgeNotificationListener extends NotificationListenerServic
     private static final Map<String, Long> lastAt = new LinkedHashMap<>();
     private static final Map<String, Meta> forwarded = new LinkedHashMap<>();
     private static final Map<String, Pending> buffer = new LinkedHashMap<>();
+
+    /** Pending notification keys to cancel when the band dismisses them (band → phone sync). */
+    private static final Map<String, Long> pendingCancels = new LinkedHashMap<>();
+
+    private CancelReceiver cancelReceiver;
 
     private static final class Meta {
         final String app, key, channel, category;
@@ -58,12 +67,66 @@ public final class BridgeNotificationListener extends NotificationListenerServic
         // media sessions. Attach the phone <-> band music bridge here.
         PhoneMediaBridge.attach(this);
         flushBuffer();
+        registerCancelReceiver();
+        flushPendingCancels();
     }
 
     @Override
     public void onListenerDisconnected() {
         PhoneMediaBridge.detach();
+        if (cancelReceiver != null) {
+            try { unregisterReceiver(cancelReceiver); } catch (Throwable ignored) { }
+            cancelReceiver = null;
+        }
         super.onListenerDisconnected();
+    }
+
+    /** Receives "band dismissed a notification" broadcasts from BandSyncService and cancels the system notification. */
+    private void registerCancelReceiver() {
+        if (cancelReceiver != null) return;
+        CancelReceiver receiver = new CancelReceiver();
+        IntentFilter filter = new IntentFilter("io.github.huaweiband2oplus.bridge.CANCEL_NOTIFICATION");
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                registerReceiver(receiver, filter);
+            }
+            cancelReceiver = receiver;
+        } catch (Throwable t) {
+            Log.w(TAG, "cancel receiver register failed: " + t);
+        }
+    }
+
+    /** Cancel any pending notification keys that were queued while the listener was disconnected. */
+    private void flushPendingCancels() {
+        if (pendingCancels.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        for (Map.Entry<String, Long> entry : pendingCancels.entrySet()) {
+            if (now - entry.getValue() > 30_000L) continue;  // drop stale cancels older than 30 s
+            try { cancelNotification(entry.getKey()); } catch (Throwable ignored) { }
+        }
+        pendingCancels.clear();
+    }
+
+    private final class CancelReceiver extends android.content.BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (!"io.github.huaweiband2oplus.bridge.CANCEL_NOTIFICATION".equals(intent.getAction())) return;
+            String key = intent.getStringExtra("key");
+            int id = intent.getIntExtra("id", 0);
+            String app = intent.getStringExtra("app");
+            if (key != null && !key.isEmpty()) {
+                try { cancelNotification(key); } catch (Throwable ignored) { }
+            } else if (id != 0 && app != null && !app.isEmpty()) {
+                // Fallback: cancel by id if the band didn't send the full key
+                try {
+                    android.app.NotificationManager nm = (android.app.NotificationManager)
+                            getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null) nm.cancel(id);
+                } catch (Throwable ignored) { }
+            }
+        }
     }
 
     @Override
@@ -127,10 +190,28 @@ public final class BridgeNotificationListener extends NotificationListenerServic
     @Override
     public void onNotificationRemoved(StatusBarNotification sbn) {
         if (sbn == null) return;
-        Meta m = forwarded.remove(sbn.getKey());
-        if (m == null) return;
+        String key = sbn.getKey();
+        Meta m = forwarded.remove(key);
+        if (m != null) {
+            try {
+                BandSyncService.removeNotification(m.type, m.app, m.key, m.id, m.channel, m.category);
+            } catch (Throwable ignored) { }
+            return;
+        }
+        // Fallback: the notification may not have been in `forwarded` (posted before the
+        // listener connected, or filtered out by DND / burst cooldown). Still tell the band
+        // to stop showing it — we have enough info from the StatusBarNotification itself.
         try {
-            BandSyncService.removeNotification(m.type, m.app, m.key, m.id, m.channel, m.category);
+            String pkg = sbn.getPackageName();
+            if (pkg == null || pkg.equals(getPackageName())) return;
+            Notification n = sbn.getNotification();
+            if (n == null) return;
+            String app = labelFor(pkg);
+            byte type = typeFor(pkg, n.category);
+            int id = sbn.getId();
+            String channel = text(n.getChannelId());
+            String category = n.category == null ? "" : n.category;
+            BandSyncService.removeNotification(type, app, key, id, channel, category);
         } catch (Throwable ignored) { }
     }
 

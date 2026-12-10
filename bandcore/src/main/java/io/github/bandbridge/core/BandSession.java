@@ -86,6 +86,12 @@ public final class BandSession {
         default void onBandBattery(int level) { }
 
         /**
+         * 手环端用户划掉了一条通知（service 0x02 / command 0x06）：手机也要停掉对应的系统通知。
+         * app / key / id / channel / category 与 {@link #sendNotification} 下发时一致。
+         */
+        default void onNotificationDismissed(String app, String key, int id, String channel, String category) { }
+
+        /**
          * 心跳直播（0x19 逐拍流）：测量期间每个包刷新一次，结束后 running=false
          * （endReason 说明是到点 / 被停 / 没数据 / 出错）。
          */
@@ -624,6 +630,31 @@ public final class BandSession {
                 HuaweiLink l = link;
                 if (l != null) for (byte[] s : new FindPhone.StopRequest(a.getParamsProvider()).serialize()) l.send(s);
                 Probe.post("hwlink", "findPhone | start=" + start);
+            } else if (svc == 0x02 && cmd == 0x06) {                       // 手环端划掉通知 → 手机也要停掉系统通知
+                String app = "", key = "", channel = "", category = "";
+                int id = 0;
+                try {
+                    HuaweiTLV t = p.getTlv();
+                    if (t != null) {
+                        app = t.getString(0x02, "");
+                        key = t.getString(0x03, "");
+                        id = t.getAsInteger(0x04, 0);
+                        channel = t.getString(0x05, "");
+                        category = t.getString(0x06, "");
+                    }
+                } catch (Throwable ignored) { }
+                try { hooks.onNotificationDismissed(app, key, id, channel, category); } catch (Throwable ignored) { }
+                Probe.post("hwnotify", "band dismissed | " + app + " key=" + key);
+            } else if (svc == 0x02 && cmd == 0x04) {                       // 手环端通知状态变化（如电话接起/拒接）
+                try {
+                    HuaweiTLV t = p.getTlv();
+                    boolean status = t != null && t.getBoolean(0x02, false);
+                    // 手环说电话已接起/结束 → 手机也停掉对应的通知
+                    if (status) {
+                        try { hooks.onNotificationDismissed("电话", "", 0, "", "call"); } catch (Throwable ignored) { }
+                    }
+                } catch (Throwable ignored) { }
+                Probe.post("hwnotify", "band state change | status=" + (p.getTlv() != null && p.getTlv().getBoolean(0x02, false)));
             } else if (svc == 0x01 && cmd == (DeviceConfig.BatteryLevel.id_change & 0xFF)
                     && p instanceof DeviceConfig.BatteryLevel.Response) {
                 int level = ((DeviceConfig.BatteryLevel.Response) p).level & 0xFF;
