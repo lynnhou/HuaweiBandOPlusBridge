@@ -67,7 +67,9 @@ public final class MyDevicesSpaceHook {
     private static final String CARD_CONFIG_CLASS = "com.oplus.mydevices.domain.entities.config.CardConfig";
     private static final String DEVICE_APP_OBSERVER_CLASS = "com.oplus.mydevices.domain.ports.scanner.IDeviceAppObserver";
     private static final String DEL_DEVICE_METHOD_CLASS = "com.oplus.mydevices.domain.entities.config.DelDeviceMethod";
+    private static final String DEFAULT_BAND_ICON = "android.resource://" + HOST + "/drawable/default_wristband";
     private static final String DEFAULT_WATCH_ICON = "android.resource://" + HOST + "/drawable/default_watch";
+    private static final String FALLBACK_ICON = "android.resource://" + HOST + "/drawable/default_device";
 
     private static volatile Bundle snapshot;
     private static volatile Context appContext;
@@ -258,25 +260,68 @@ public final class MyDevicesSpaceHook {
                 }
             });
 
-            // Hook removeDeviceObserver to prevent our virtual device from being removed
-            try {
-                Method removeObs = agentCls.getDeclaredMethod("removeDeviceObserver", String.class);
-                XposedBridge.hookMethod(removeObs, new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
-                        if (SELF_PKG.equals(param.args[0])) {
-                            param.setResult(null);
-                            HookRuntime.log("MYDEVICES_OBSERVER_REMOVE_BLOCKED");
+            // Hook removeDeviceObserver to prevent our virtual device from being removed.
+            // Try multiple method signatures since the API varies across versions.
+            String[] removeNames = {"removeDeviceObserver", "removeObserver", "deregisterObserver"};
+            for (String removeName : removeNames) {
+                try {
+                    Method removeObs = agentCls.getDeclaredMethod(removeName, String.class);
+                    XposedBridge.hookMethod(removeObs, new XC_MethodHook() {
+                        @Override
+                        protected void beforeHookedMethod(MethodHookParam param) {
+                            if (param.args.length > 0 && SELF_PKG.equals(param.args[0])) {
+                                param.setResult(null);
+                                HookRuntime.log("MYDEVICES_OBSERVER_REMOVE_BLOCKED");
+                                // Re-add the device after a short delay
+                                worker.postDelayed(MyDevicesSpaceHook::reinjectDevice, 1000L);
+                            }
                         }
+                    });
+                    HookRuntime.log("MYDEVICES_OBSERVER_REMOVE_HOOK_INSTALLED " + removeName);
+                } catch (NoSuchMethodException ignored) { }
+            }
+
+            // Also hook any method that takes a String and returns void in the agent manager
+            // to catch removal through alternative paths
+            try {
+                for (Method m : agentCls.getDeclaredMethods()) {
+                    if (m.getParameterCount() == 1
+                            && m.getParameterTypes()[0] == String.class
+                            && m.getReturnType() == void.class
+                            && !"addDeviceObserver".equals(m.getName())) {
+                        final String methodName = m.getName();
+                        XposedBridge.hookMethod(m, new XC_MethodHook() {
+                            @Override
+                            protected void beforeHookedMethod(MethodHookParam param) {
+                                if (param.args.length > 0 && SELF_PKG.equals(param.args[0])) {
+                                    param.setResult(null);
+                                    HookRuntime.log("MYDEVICES_ALT_REMOVE_BLOCKED " + methodName);
+                                    worker.postDelayed(MyDevicesSpaceHook::reinjectDevice, 1000L);
+                                }
+                            }
+                        });
+                        HookRuntime.log("MYDEVICES_ALT_REMOVE_HOOK_INSTALLED " + methodName);
                     }
-                });
-            } catch (NoSuchMethodException ignored) { }
+                }
+            } catch (Throwable ignored) { }
             HookRuntime.log("MYDEVICES_OBSERVER_HOOK_INSTALLED");
             return true;
         } catch (Throwable failure) {
             HookRuntime.log("MYDEVICES_OBSERVER_HOOK_FAILED " + failure.getClass().getSimpleName());
             return false;
         }
+    }
+
+    /** Re-inject the device after it was removed. */
+    private static void reinjectDevice() {
+        Bundle snap = snapshot;
+        if (snap == null || !snap.getBoolean("registered", false)) return;
+        if (capturedObserver != null) {
+            pushObserverState();
+        }
+        // Also re-inject into config map
+        Object mgr = capturedConfigManager;
+        if (mgr != null) putInConfigMap(mgr, true);
     }
 
     private static void pushObserverState() {
@@ -373,19 +418,11 @@ public final class MyDevicesSpaceHook {
         boolean connected = snap.getBoolean("connected", false);
         int battery = snap.getInt("battery", -1);
         boolean charging = snap.getBoolean("charging", false);
+        // Use the device space's own drawable resources — always accessible to the
+        // device space process. Our package's resource URIs are not loadable there.
         String model = snap.getString("modelId", "OB19B1");
-        String deviceType = BandCatalog.spaceType(model);
-        // Use content URI from DeviceImageStore — the device space can read this
-        // via our exported DeviceCardProvider.openFile(). Resource URIs from our
-        // package are not accessible to the device space process.
-        String iconUri = "";
-        if (appContext != null) {
-            iconUri = DeviceImageStore.uri(appContext);
-        }
-        if (iconUri.isEmpty()) {
-            iconUri = "android.resource://" + SELF_PKG + "/drawable/"
-                    + BandCatalog.deviceImage(model);
-        }
+        boolean isWatch = BandCatalog.watchForm(model);
+        String iconUri = isWatch ? DEFAULT_WATCH_ICON : DEFAULT_BAND_ICON;
 
         long ts = System.currentTimeMillis();
         String connectState = connected ? "CONNECTED" : "DISCONNECTED";
