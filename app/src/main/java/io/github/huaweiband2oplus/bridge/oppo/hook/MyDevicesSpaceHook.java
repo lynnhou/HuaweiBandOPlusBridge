@@ -421,6 +421,7 @@ public final class MyDevicesSpaceHook {
         // Use the device space's own drawable resources — always accessible to the
         // device space process. Our package's resource URIs are not loadable there.
         String model = snap.getString("modelId", "OB19B1");
+        String deviceType = BandCatalog.spaceType(model);
         boolean isWatch = BandCatalog.watchForm(model);
         String iconUri = isWatch ? DEFAULT_WATCH_ICON : DEFAULT_BAND_ICON;
 
