@@ -36,7 +36,18 @@ jobs:
       # missing components automatically via the Gradle Android plugin.
 
       - name: Build release APK
-        run: chmod +x ./gradlew && ./gradlew :app:assembleRelease --no-daemon --stacktrace
+        run: |
+          set +e
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease --no-daemon --stacktrace 2>&1 | tee /tmp/o2o-build.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            # Surface compiler/resource errors as annotations so they are visible without
+            # opening the raw Actions console (which GitHub hides for signed-out readers).
+            grep -E 'error:|FAILURE:|What went wrong|Caused by:|e: |AAPT: ' /tmp/o2o-build.log \
+              | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+            exit "$rc"
+          fi
 
       - name: Verify APK contents and pinned signature
         run: |
