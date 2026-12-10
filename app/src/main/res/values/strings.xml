@@ -96,6 +96,7 @@
     <string name="diag_root_ok">已获取 · 可用 Root 增强</string>
     <string name="diag_root_off">未获取 · 非 Root 也可正常桥接</string>
     <string name="diag_forecast">多日天气</string>
+    <string name="diag_weather_ok">天气</string>
     <string name="diag_forecast_ok">已缓存 8 天 / 24 小时预报（严格按手环协议补齐）</string>
     <string name="diag_forecast_pending">等待首次联网获取（联网后自动补齐）</string>
     <string name="diag_workouts">运动记录</string>
