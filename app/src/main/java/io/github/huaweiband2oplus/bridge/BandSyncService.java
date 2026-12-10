@@ -391,6 +391,28 @@ public final class BandSyncService extends Service {
                         case "ready" -> {
                             cancelScanHint();
                             BridgePrefs.noteConnected(BandSyncService.this);
+                            // Immediately publish the device card so device space shows the band
+                            // without waiting for the first sync round (which can take seconds).
+                            // HealthBridge.publishDeviceCard writes registered=true to "band-state"
+                            // and triggers DeviceCardProvider.URI notification.
+                            try {
+                                BandSession s = session;
+                                if (s != null) {
+                                    HealthBridge.publishDeviceCard(BandSyncService.this,
+                                            BridgePrefs.deviceId(BandSyncService.this),
+                                            BridgePrefs.mac(BandSyncService.this), s);
+                                }
+                            } catch (Throwable ignored) { }
+                            // Force-refresh device space immediately so the card appears without
+                            // waiting for the 2-minute heartbeat. forceCardRefresh clears stale
+                            // yield flags, notifies DeviceCardProvider.URI, and sends refresh
+                            // broadcasts to com.heytap.mydevices.
+                            try {
+                                getContentResolver().call(
+                                        android.net.Uri.parse("content://io.github.huaweiband2oplus.bridge.oppo.devices/device_info_table_new"),
+                                        "forceCardRefresh", null, null);
+                            } catch (Throwable ignored) { }
+                            lastDeviceSpaceRefresh = 0;
                             hintHandler.post(() -> {
                                 BandSession s = session;
                                 if (s == null) return;
@@ -480,10 +502,12 @@ public final class BandSyncService extends Service {
                                 .putExtra("key", key == null ? "" : key)
                                 .putExtra("id", id)
                                 .putExtra("app", app == null ? "" : app)
+                                .putExtra("channel", channel == null ? "" : channel)
+                                .putExtra("category", category == null ? "" : category)
                                 .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY);
                         sendBroadcast(cancel);
                         SyncLog.append(BandSyncService.this, "notify",
-                                "手环端划掉通知 · 手机同步取消 · " + app);
+                                "手环端划掉通知 · 手机同步取消 ﾷ " + app + (category != null && !category.isEmpty() ? " ﾷ " + category : ""));
                     } catch (Throwable ignored) { }
                 }
 
