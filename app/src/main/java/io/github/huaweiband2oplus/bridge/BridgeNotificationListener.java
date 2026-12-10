@@ -109,7 +109,7 @@ public final class BridgeNotificationListener extends NotificationListenerServic
 
             int id = sbn.getId();
             String key = sbn.getKey();
-            String channel = text(sbn.getChannelId());
+            String channel = text(n.getChannelId());
             String category = n.category == null ? "" : n.category;
             boolean ok = BandSyncService.pushNotification(app, title, body, type,
                     id, key, channel, category);

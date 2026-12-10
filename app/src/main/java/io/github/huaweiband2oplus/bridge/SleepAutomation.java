@@ -45,7 +45,7 @@ public final class SleepAutomation {
             if (nm != null && nm.isNotificationPolicyAccessGranted()) {
                 int current = nm.getCurrentInterruptionFilter();
                 p.edit().putInt("previousFilter", current).apply();
-                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS_ONLY);
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS);
                 scheduleRestore(app);
                 Log.i(TAG, "sleep linkage: DND enabled");
             }
