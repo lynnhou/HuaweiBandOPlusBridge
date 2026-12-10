@@ -18,7 +18,6 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import io.github.huaweiband2oplus.bridge.oppo.HostIdentity;
 import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
-import io.github.huaweiband2oplus.bridge.oppo.data.DeviceImageStore;
 import io.github.huaweiband2oplus.bridge.oppo.service.BandLiveService;
 import io.github.huaweiband2oplus.bridge.oppo.service.HostKeepAlive;
 import org.json.JSONArray;
@@ -314,12 +313,13 @@ public final class DeviceCardProvider extends ContentProvider {
     }
 
     private String bodyIcon(io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
-        // Use the content URI from DeviceImageStore (which copies the bundled PNG to
-        // private storage and serves it via openFile). The device space process cannot
-        // load android.resource:// URIs from our package, but it CAN read content://
-        // URIs from our exported DeviceCardProvider.
-        String contentUri = DeviceImageStore.uri(getContext());
-        return contentUri.isEmpty() ? resourceIcon(state) : contentUri;
+        // Use the device space's own drawable resources — always accessible.
+        // Our package's resource URIs are not loadable by the device space process.
+        String model = shapeModel(state);
+        boolean isWatch = io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog.watchForm(model);
+        return isWatch
+                ? "android.resource://com.heytap.mydevices/drawable/default_watch"
+                : "android.resource://com.heytap.mydevices/drawable/default_wristband";
     }
 
     /** Stable bundled-resource URI handed to the Health hook (Glide loads it directly). */
