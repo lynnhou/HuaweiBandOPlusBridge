@@ -55,10 +55,12 @@ import io.github.huaweiband2oplus.bridge.oppo.data.ModuleReceiptStore;
 
 /**
  * Permission gate, service control, visual status dashboard, environment diagnostics and
- * the 1.3.0 interaction layer: a true floating bottom bar with a water-flow indicator,
+ * the 1.3.1 interaction layer: a true floating bottom bar with a water-flow indicator,
  * synchronised whole-page slides, secondary pages with a real back button / swipe-back,
- * a collapsing header whose blue block narrows by ~1/3, light/dark theming, a
- * user-selectable header colour, configurable log retention and one-tap donations.
+ * a collapsing header whose colour block ALWAYS fills both screen edges, app-local
+ * light/dark theming (never touches the system night-mode permission page), ColorOS-style
+ * rounded dialogs, a user-selectable header colour, configurable log retention and
+ * one-tap donations.
  */
 public class MainActivity extends AppCompatActivity {
     private static final int PERMISSION_REQUEST = 1001;
@@ -160,6 +162,8 @@ public class MainActivity extends AppCompatActivity {
     private float collapseProgress = -1f;
     private boolean navHidden;
     private int navTabWidth;
+    /** 1.3.1: allow exactly one direct wxp:// transfer attempt per visit to the donate page. */
+    private boolean wechatDirectTried;
 
     private interface BoolGetter { boolean get(); }
     private interface BoolSetter { void set(boolean value); }
@@ -168,6 +172,12 @@ public class MainActivity extends AppCompatActivity {
     private interface TextSupplier { String get(); }
 
     @Override protected void onCreate(Bundle savedInstanceState) {
+        // 1.3.1: apply the saved display mode purely inside this Activity. Calling the
+        // static AppCompatDelegate.setDefaultNightMode() writes UiModeManager's
+        // application night mode on API 31+, which makes ColorOS pop its system
+        // "模式访问权限" page. setLocalNightMode() never touches that system setting.
+        getDelegate().setLocalNightMode(
+                BridgeApplication.nightModeFor(BridgePrefs.themeMode(this)));
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
         bindViews();
@@ -276,7 +286,9 @@ public class MainActivity extends AppCompatActivity {
         if (controller == null) return;
         boolean night = (getResources().getConfiguration().uiMode
                 & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
-        controller.setAppearanceLightStatusBars(!night && collapse > 0.55f);
+        // 1.3.1: the coloured header stays edge-to-edge at every scroll position, so
+        // the status-bar area is always coloured and its icons must stay light/white.
+        controller.setAppearanceLightStatusBars(false);
         controller.setAppearanceLightNavigationBars(!night);
     }
 
@@ -291,19 +303,17 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /**
-     * Shrink the blue block itself by ~1/3 of the screen width at full collapse:
-     * 1/6 of the width on EACH side, capped at 80dp. Padding only moves the text,
-     * so margins are required to actually narrow the coloured block.
+     * 1.3.1: the coloured header must stay edge-to-edge while scrolling. v1.3.0 animated
+     * horizontal margins so the block narrowed by ~1/3, but that exposed bare background
+     * strips on BOTH sides and looked broken. Only the title text and the block's HEIGHT
+     * collapse now; its width is always match_parent with zero margins.
      */
     private void applyHeaderMargins(float p) {
         if (!(headerView.getLayoutParams() instanceof LinearLayout.LayoutParams)) return;
         LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) headerView.getLayoutParams();
-        int screen = getResources().getDisplayMetrics().widthPixels;
-        int maxInset = Math.min(dp(80), Math.round(screen / 6f));
-        int inset = Math.round(maxInset * p);
-        if (lp.leftMargin == inset && lp.rightMargin == inset) return;
-        lp.leftMargin = inset;
-        lp.rightMargin = inset;
+        if (lp.leftMargin == 0 && lp.rightMargin == 0) return;
+        lp.leftMargin = 0;
+        lp.rightMargin = 0;
         headerView.setLayoutParams(lp);
     }
 
@@ -577,9 +587,11 @@ public class MainActivity extends AppCompatActivity {
                 .setTitle(R.string.theme_dialog_title)
                 .setSingleChoiceItems(labels, checked, (d, which) -> {
                     BridgePrefs.setThemeMode(this, modes[which]);
-                    AppCompatDelegate.setDefaultNightMode(
+                    // 1.3.1: app-local only. Never writes UiModeManager's application
+                    // night mode, so ColorOS cannot pop the "模式访问权限" system page.
+                    getDelegate().setLocalNightMode(
                             BridgeApplication.nightModeFor(modes[which]));
-                    d.dismiss();       // AppCompat recreates the Activity with the new theme
+                    d.dismiss();       // AppCompat recreates this Activity with the new theme
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
@@ -802,6 +814,7 @@ public class MainActivity extends AppCompatActivity {
         refresh();
         if (page == PAGE_LOGS) renderLogs();
         if (page == PAGE_ROOT) updateRootStatus();
+        if (page == PAGE_DONATE) wechatDirectTried = false;  // 1.3.1: one direct transfer retry per visit
     }
 
     /** The sliding pill owns selection; labels only change colour / weight. */
@@ -993,8 +1006,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void donateWechat() {
-        // Best effort: a few WeChat builds / ROM scanners still handle the native f2f code.
-        if (launch(new Intent(Intent.ACTION_VIEW, Uri.parse(WECHAT_PAY_URL)))) return;
+        // 1.3.1: hand the personal f2f collection code straight to WeChat first. On builds
+        // that accept wxp:// this lands on the "转账给作者 / 付款" cashier - the closest a
+        // third-party app can get to a one-tap transfer. Pin the intent to WeChat so no
+        // browser or ROM scanner swallows the scheme. Only one attempt per visit: if the
+        // user returns without a cashier, the next tap goes straight to 扫一扫.
+        if (!wechatDirectTried) {
+            wechatDirectTried = true;
+            Intent transfer = new Intent(Intent.ACTION_VIEW, Uri.parse(WECHAT_PAY_URL));
+            transfer.setPackage("com.tencent.mm");
+            if (launch(transfer)) {
+                Toast.makeText(this, R.string.donate_wechat_transfer, Toast.LENGTH_LONG).show();
+                return;
+            }
+            // A few ROM scanners still handle the bare scheme without an explicit package.
+            if (launch(new Intent(Intent.ACTION_VIEW, Uri.parse(WECHAT_PAY_URL)))) return;
+        }
         // WeChat officially blocks third-party apps from opening the cashier for a personal
         // collection code, so save the QR and jump straight into 扫一扫 (one tap to album).
         boolean saved = saveDonateQrSilent("donate_wechat.png",

@@ -1,8 +1,8 @@
 name=O2O · 华为穿戴 → OPPO 健康
-version=1.3.0
-versionCode=12
+version=1.3.1
+versionCode=13
 author=lynnhou
-description=O2O 1.3.0 正式版：华为手环 6–11 / WATCH GT / FIT / Ultimate / WATCH 桥接 OPPO 健康。新增暗色/亮色跟随系统并可手动切换、8 种顶部底色、设置页（原关于页）与日志保留/自动精简/清空、使用说明与关于作为二级菜单、GitHub 超链接、内置微信/支付宝打赏二维码与一键付款跳转、流水式底部导航指示条与整页同节奏滑动、所有二级页返回按钮与右滑返回、顶部底色上滑后收窄约 1/3、底部导航真正悬浮覆盖无留白、首页窄边距与单一完整日志入口。固定签名，覆盖安装不掉配对。LSPosed 作用域勾选 com.heytap.health / com.heytap.mydevices / com.coloros.alarmclock。
+description=O2O 1.3.1 正式版：华为手环 6–11 / WATCH GT / FIT / Ultimate / WATCH 桥接 OPPO 健康。修复上滑时顶部底色两侧露白（色块始终填满屏幕两侧）、显示模式切换不再弹出 ColorOS「模式访问权限」系统页（改为纯应用内夜间模式）、所有弹窗统一为 ColorOS 圆角卡片风格、首页内容宽度与另外三页对齐、打赏按钮改为「微信支持作者 / 支付宝支持作者」并优先尝试直达微信付款/转账页。保留 1.3.0 的暗色/亮色跟随系统并可手动切换、8 种顶部底色、设置页与日志保留/自动精简/清空、二级页使用说明与关于、GitHub 超链接、内置微信/支付宝打赏二维码、流水式底部导航与整页同节奏滑动、所有二级页返回按钮与右滑返回、底部导航真正悬浮覆盖无留白、单一完整日志入口。固定签名，覆盖安装不掉配对。LSPosed 作用域勾选 com.heytap.health / com.heytap.mydevices / com.coloros.alarmclock。
 minApiVersion=102
 targetApiVersion=102
 staticScope=false

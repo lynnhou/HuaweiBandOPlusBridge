@@ -11,7 +11,7 @@ import io.github.huaweiband2oplus.bridge.oppo.data.HealthRecordStore;
 public final class BridgeApplication extends Application {
     private static volatile HealthRecordStore store;
 
-    /** Apply the persisted night mode before any Activity is created. */
+    /** Map the persisted preference to an AppCompat night-mode constant. */
     public static int nightModeFor(int preference) {
         return switch (preference) {
             case 1 -> AppCompatDelegate.MODE_NIGHT_NO;
@@ -21,7 +21,10 @@ public final class BridgeApplication extends Application {
     }
 
     @Override public void onCreate() {
-        AppCompatDelegate.setDefaultNightMode(nightModeFor(BridgePrefs.themeMode(this)));
+        // IMPORTANT (1.3.1): do NOT call AppCompatDelegate.setDefaultNightMode() here.
+        // On Android 12+ that static setter writes UiModeManager#setApplicationNightMode,
+        // which makes ColorOS pop its system "模式访问权限" page. MainActivity applies the
+        // saved theme through AppCompatDelegate#setLocalNightMode() instead - purely in-app.
         super.onCreate();
         store = new HealthRecordStore(this);
         // Feed the protocol stack's diagnostic lines into the on-device timeline log.

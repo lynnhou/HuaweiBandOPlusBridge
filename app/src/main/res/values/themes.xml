@@ -22,5 +22,17 @@
         <item name="android:fitsSystemWindows">false</item>
         <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:enforceStatusBarContrast">false</item>
+        <!-- 1.3.1: every AlertDialog inherits a ColorOS-style rounded card instead of
+             the stock rectangular dialog. The night variant lives in values-night/. -->
+        <item name="alertDialogTheme">@style/ColorOSDialog</item>
+    </style>
+
+    <style name="ColorOSDialog" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:backgroundDimAmount">0.42</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:listChoiceIndicatorSingle">@drawable/dlg_radio</item>
     </style>
 </resources>

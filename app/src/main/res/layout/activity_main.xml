@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  1.3.0 layout.
+  1.3.1 layout.
   - Root is a FrameLayout: the bottom nav is a TRUE overlay (layout_gravity=bottom),
     so hiding it never leaves a reserved blank strip at the bottom of the screen.
   - The pinned header only carries the big title (no badge, no subtitle) plus a back
-    arrow that appears on every secondary page. On scroll the blue block itself loses
-    about one third of its width via animated horizontal margins.
+    arrow on secondary pages. The coloured block ALWAYS stays edge-to-edge (zero
+    horizontal margins); only the title text and the block's height collapse on scroll.
   - Four main tabs (概览 / 连接 / 诊断 / 设置) with a sliding "water-flow" indicator;
     secondary pages: 日志 / 使用说明 / 关于 / 打赏 / Root 增强.
-  - All pages share the same narrow 12dp side padding; the home dashboard is no longer
-    inset more than the other pages.
+  - All pages share the same 6dp outer side padding and 10dp card side padding; the
+    home dashboard's nested cards no longer add extra inset, so it is exactly as wide
+    as the other three tabs.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
@@ -98,8 +99,8 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="vertical"
-                        android:paddingStart="12dp"
-                        android:paddingEnd="12dp"
+                        android:paddingStart="6dp"
+                        android:paddingEnd="6dp"
                         android:paddingTop="16dp"
                         android:paddingBottom="112dp">
 
@@ -110,7 +111,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/status_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:layout_marginBottom="14dp">
 
                             <LinearLayout
@@ -162,7 +163,7 @@
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical"
                                 android:background="@drawable/metric_bg"
-                                android:padding="10dp">
+                                android:padding="8dp">
                                 <FrameLayout
                                     android:layout_width="38dp"
                                     android:layout_height="38dp"
@@ -220,7 +221,7 @@
                                 android:layout_marginTop="8dp"
                                 android:orientation="vertical"
                                 android:background="@drawable/metric_bg"
-                                android:padding="10dp">
+                                android:padding="8dp">
                                 <TextView
                                     android:layout_width="wrap_content"
                                     android:layout_height="wrap_content"
@@ -254,7 +255,7 @@
                                 android:layout_height="wrap_content"
                                 android:orientation="vertical"
                                 android:background="@drawable/card_bg"
-                                android:padding="12dp"
+                                android:padding="8dp"
                                 android:layout_marginTop="12dp">
 
                                 <LinearLayout
@@ -298,7 +299,7 @@
                                         android:orientation="horizontal"
                                         android:gravity="center_vertical"
                                         android:background="@drawable/metric_bg"
-                                        android:padding="10dp"
+                                        android:padding="8dp"
                                         android:layout_marginEnd="5dp">
                                         <FrameLayout
                                             android:layout_width="32dp"
@@ -350,7 +351,7 @@
                                         android:orientation="horizontal"
                                         android:gravity="center_vertical"
                                         android:background="@drawable/metric_bg"
-                                        android:padding="10dp"
+                                        android:padding="8dp"
                                         android:layout_marginStart="5dp">
                                         <FrameLayout
                                             android:layout_width="32dp"
@@ -409,7 +410,7 @@
                                         android:orientation="horizontal"
                                         android:gravity="center_vertical"
                                         android:background="@drawable/metric_bg"
-                                        android:padding="10dp"
+                                        android:padding="8dp"
                                         android:layout_marginEnd="5dp">
                                         <FrameLayout
                                             android:layout_width="32dp"
@@ -461,7 +462,7 @@
                                         android:orientation="horizontal"
                                         android:gravity="center_vertical"
                                         android:background="@drawable/metric_bg"
-                                        android:padding="10dp"
+                                        android:padding="8dp"
                                         android:layout_marginStart="5dp">
                                         <FrameLayout
                                             android:layout_width="32dp"
@@ -514,7 +515,7 @@
                                     android:layout_width="match_parent"
                                     android:layout_height="wrap_content"
                                     android:layout_marginTop="12dp"
-                                    android:padding="12dp"
+                                    android:padding="8dp"
                                     android:background="@drawable/btn_secondary"
                                     android:gravity="center_vertical"
                                     android:clickable="true"
@@ -534,7 +535,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:layout_marginBottom="14dp"
                             android:visibility="gone">
                             <TextView
@@ -572,7 +573,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:layout_marginBottom="14dp"
                             android:visibility="gone">
                             <TextView
@@ -589,7 +590,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginBottom="6dp"
                                 android:background="@drawable/metric_bg"
-                                android:padding="12dp"
+                                android:padding="8dp"
                                 android:text="@string/diag_alarm_none"
                                 android:textSize="11sp"
                                 android:textColor="@color/text_secondary"
@@ -608,7 +609,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:layout_marginBottom="14dp"
                             android:visibility="gone">
                             <TextView
@@ -633,7 +634,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:layout_marginBottom="14dp"
                             android:visibility="gone">
                             <TextView
@@ -666,7 +667,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:layout_marginBottom="14dp"
                             android:visibility="gone">
                             <TextView
@@ -691,7 +692,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:visibility="gone">
                             <TextView
                                 android:layout_width="wrap_content"
@@ -723,7 +724,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:visibility="gone">
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -776,7 +777,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:visibility="gone">
                             <LinearLayout
                                 android:layout_width="match_parent"
@@ -802,7 +803,7 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
                                 android:background="@drawable/metric_bg"
-                                android:padding="14dp"
+                                android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                                 android:text="@string/guide_text"
                                 android:textSize="12sp"
                                 android:textColor="@color/text_secondary"
@@ -816,7 +817,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:visibility="gone">
                             <TextView
                                 android:layout_width="wrap_content"
@@ -861,7 +862,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="10dp"
                                 android:background="@drawable/metric_bg"
-                                android:padding="12dp"
+                                android:padding="8dp"
                                 android:text="@string/about_disclaimer"
                                 android:textSize="11sp"
                                 android:textColor="@color/text_secondary"
@@ -883,7 +884,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:visibility="gone">
                             <TextView
                                 android:layout_width="wrap_content"
@@ -1031,7 +1032,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginTop="12dp"
                                 android:background="@drawable/metric_bg"
-                                android:padding="12dp"
+                                android:padding="8dp"
                                 android:text="@string/donate_note"
                                 android:textSize="10sp"
                                 android:textColor="@color/text_tertiary"
@@ -1045,7 +1046,7 @@
                             android:layout_height="wrap_content"
                             android:orientation="vertical"
                             android:background="@drawable/card_bg"
-                            android:padding="14dp"
+                            android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="14dp" android:paddingBottom="14dp"
                             android:visibility="gone">
                             <TextView
                                 android:layout_width="wrap_content"
@@ -1061,7 +1062,7 @@
                                 android:layout_height="wrap_content"
                                 android:layout_marginBottom="8dp"
                                 android:background="@drawable/metric_bg"
-                                android:padding="12dp"
+                                android:padding="8dp"
                                 android:text="@string/root_page_hint"
                                 android:textSize="11sp"
                                 android:textColor="@color/text_secondary"
