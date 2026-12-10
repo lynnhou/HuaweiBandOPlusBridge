@@ -101,11 +101,9 @@ public final class DeviceCardProvider extends ContentProvider {
         result.setNotificationUri(getContext().getContentResolver(), URI);
         var state = state();
         if (!state.getBoolean("registered", false)) return result;
-        // Device space shows nothing unless a provider hands it a card. The old "yield" lease
-        // could hide our card forever on devices where Health never actually rendered its own
-        // row (no Huawei Health installed, which is the only supported setup here). Only step
-        // aside when a real, fresh SDK card was seen very recently; otherwise always publish.
-        if (spaceYielded() && healthCardConfirmedFresh()) return result;
+        // Always publish the card when registered. No yield logic — in the supported setup
+        // (Huawei Health uninstalled) OPPO Health never renders its own card, so the bridge
+        // card must stay visible. A stale yield flag from a previous session must not hide it.
         String deviceId = state.getString("deviceId", "");
         if (deviceId == null || deviceId.isBlank()) return result;
         String mac = state.getString("mac", "");
