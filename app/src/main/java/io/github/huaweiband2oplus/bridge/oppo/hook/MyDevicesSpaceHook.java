@@ -287,9 +287,10 @@ public final class MyDevicesSpaceHook {
                     Method qa = ret.getDeclaredMethod("queryAllDevices", String.class);
                     Method qb = ret.getDeclaredMethod("queryDeviceById", String.class, String.class);
                     if (List.class.isAssignableFrom(qa.getReturnType()) && qb.getReturnType() == String.class) {
-                    return ret;
-                }
-            } catch (NoSuchMethodException ignored) { }
+                        return ret;
+                    }
+                } catch (NoSuchMethodException ignored) { }
+            }
         } catch (Throwable ignored) { }
         return null;
     }
