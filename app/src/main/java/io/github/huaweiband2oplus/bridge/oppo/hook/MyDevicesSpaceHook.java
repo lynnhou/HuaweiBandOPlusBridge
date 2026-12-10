@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.huaweiband2oplus.bridge.oppo.hook;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
-import android.database.ContentObserver;
-import android.net.Uri;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Bundle;
+import android.os.SystemClock;
 
 import io.github.huaweiband2oplus.bridge.oppo.hook.xposed.HookRuntime;
 import io.github.huaweiband2oplus.bridge.oppo.hook.xposed.XC_MethodHook;
@@ -18,26 +21,51 @@ import io.github.huaweiband2oplus.bridge.oppo.integration.DeviceCardProvider;
 import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
 import io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs;
 
-import java.lang.ref.WeakReference;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Hooks the ColorOS device-space process (com.heytap.mydevices) and injects our Huawei band
- * card directly into the device list, bypassing the ContentProvider mechanism that ColorOS 17
- * sometimes fails to query.
+ * card directly into the device list, following the approach used by the WatchLink project.
  *
- * <p>This mirrors the approach used by the WatchLink project: hook the device-space process
- * and inject the band into its internal data flow. The ContentProvider (DeviceCardProvider)
- * remains as a fallback for builds that do query it.</p>
+ * <p>WatchLink does NOT use a ContentProvider for device space. Instead, it hooks directly
+ * into the MyDevices process's internal classes: DeviceAppConfigManager, ConfigurationManager,
+ * AppAgentManager, and the provider query class. This hook mirrors that approach.</p>
  *
- * <p>The hook tries several known class/method patterns in com.heytap.mydevices. Missing
- * anchors are logged and skipped — the device space keeps its old behaviour for that
- * particular page.</p>
+ * <p>Key classes hooked (class names from WatchLink reverse engineering of MyDevices 17.25.15):</p>
+ * <ul>
+ *   <li>DeviceAppConfigManager — inject virtual DeviceApp into cache list</li>
+ *   <li>ConfigurationManager — inject virtual DeviceAppConfig into config map</li>
+ *   <li>AppAgentManager — capture IDeviceAppObserver to push state updates</li>
+ *   <li>Provider query class — return DeviceModel JSON when URI matches virtual authority</li>
+ * </ul>
  */
 public final class MyDevicesSpaceHook {
     private static final String HOST = "com.heytap.mydevices";
+    private static final String SELF_PKG = "io.github.huaweiband2oplus.bridge";
+
+    // Virtual authority/URI — not a real ContentProvider, just a URI marker
+    private static final String VIRTUAL_AUTHORITY = "o2o.virtual.devices";
+    private static final String VIRTUAL_TABLE = "device_info_table_new";
+
+    // Known class names from WatchLink reverse engineering
+    private static final String DEVICE_APP_CONFIG_MGR = "com.heytap.mydevices.core.config.DeviceAppConfigManager";
+    private static final String CONFIGURATION_MGR = "com.heytap.mydevices.core.config.ConfigurationManager";
+    private static final String APP_AGENT_MGR = "com.heytap.mydevices.core.agent.AppAgentManager";
+    private static final String DEVICE_APP_SCANNER = "com.heytap.mydevices.core.device.DeviceAppScannerImpl";
+    private static final String DEVICE_APP_CLASS = "com.oplus.mydevices.domain.entities.config.DeviceApp";
+    private static final String DEVICE_APP_CONFIG_CLASS = "com.oplus.mydevices.domain.entities.config.DeviceAppConfig";
+    private static final String CARD_CONFIG_CLASS = "com.oplus.mydevices.domain.entities.config.CardConfig";
+    private static final String DEVICE_APP_OBSERVER_CLASS = "com.oplus.mydevices.domain.ports.scanner.IDeviceAppObserver";
+    private static final String DEL_DEVICE_METHOD_CLASS = "com.oplus.mydevices.domain.entities.config.DelDeviceMethod";
+    private static final String DEFAULT_WATCH_ICON = "android.resource://" + HOST + "/drawable/default_watch";
 
     private static volatile Bundle snapshot;
     private static Handler worker;
@@ -53,286 +81,351 @@ public final class MyDevicesSpaceHook {
         HandlerThread thread = HookRuntime.thread("O2O-MyDevicesHook");
         worker = new Handler(thread.getLooper());
 
+        // Install hooks synchronously before the app's onCreate runs
+        boolean supportOk = installSupportHooks(loader);
+        boolean configOk = installConfigHooks(loader);
+        boolean observerOk = installObserverHooks(loader);
+        Class<?> queryCls = resolveProviderQueryByReflection(loader);
+        boolean queryOk = queryCls != null && installProviderQueryHooks(queryCls, loader);
+
+        HookRuntime.log("MYDEVICES_HOOKS support=" + supportOk
+                + " config=" + configOk + " observer=" + observerOk
+                + " query=" + queryOk);
+
         // Start polling the bridge provider for band state
-        observeSnapshots(context, loader);
+        observeSnapshots(context);
 
-        // Try to hook the device list and inject our band card
-        attempt("MYDEVICES_LIST_HOOK_UNAVAILABLE", () -> hookDeviceList(loader));
-        attempt("MYDEVICES_REFRESH_HOOK_UNAVAILABLE", () -> hookRefresh(loader));
+        // Register broadcast receiver for sync from app process
+        registerSyncReceiver(context);
     }
 
-    /** One optional hook. A missing anchor lands in the framework log. */
-    private static void attempt(String token, HookRuntime.ThrowingRunnable body) {
+    // ── Support hooks: inject virtual DeviceApp into cache list ──
+
+    private static volatile Object virtualDeviceApp;
+
+    private static boolean installSupportHooks(ClassLoader loader) {
         try {
-            body.run();
-            HookRuntime.log(token.replace("_UNAVAILABLE", "_INSTALLED"));
+            Class<?> mgrCls = Class.forName(DEVICE_APP_CONFIG_MGR, false, loader);
+            Class<?> deviceAppCls = Class.forName(DEVICE_APP_CLASS, false, loader);
+            Class<?> delMethodCls = Class.forName(DEL_DEVICE_METHOD_CLASS, false, loader);
+
+            // Create virtual DeviceApp
+            Object delNone = null;
+            try {
+                delNone = Enum.valueOf(delMethodCls.asSubclass(Enum.class), "NONE");
+            } catch (Throwable ignored) { }
+
+            Constructor<?> ctor = deviceAppCls.getDeclaredConstructor(
+                    String.class, String.class, long.class, int.class,
+                    boolean.class, boolean.class, Boolean.class, delMethodCls != null ? delMethodCls : Object.class);
+            ctor.setAccessible(true);
+            virtualDeviceApp = ctor.newInstance(
+                    "O2O Bridge", SELF_PKG, 1L, 0, false, false, Boolean.FALSE, delNone);
+
+            Method getPkg = deviceAppCls.getMethod("getPackageName");
+
+            // Hook getAppConfigurations to inject virtual DeviceApp
+            try {
+                Method getConfigs = mgrCls.getDeclaredMethod("getAppConfigurations");
+                XposedBridge.hookMethod(getConfigs, new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        if (snapshot == null || !snapshot.getBoolean("registered", false)) return;
+                        Object result = param.getResult();
+                        if (!(result instanceof List<?> list)) return;
+                        for (Object item : list) {
+                            if (item != null && SELF_PKG.equals(safeInvoke(getPkg, item))) return;
+                        }
+                        List<Object> copy = new ArrayList<>(list);
+                        copy.add(virtualDeviceApp);
+                        param.setResult(copy);
+                    }
+                });
+                HookRuntime.log("MYDEVICES_SUPPORT_HOOK_INSTALLED");
+                return true;
+            } catch (NoSuchMethodException ignored) {
+                // Try alternative: find any method returning CopyOnWriteArrayList
+                for (Method m : mgrCls.getDeclaredMethods()) {
+                    if (Modifier.isStatic(m.getModifiers()) || m.isSynthetic()) continue;
+                    if (m.getParameterCount() != 0) continue;
+                    if (CopyOnWriteArrayList.class.isAssignableFrom(m.getReturnType())) {
+                        XposedBridge.hookMethod(m, new XC_MethodHook() {
+                            @Override
+                            protected void afterHookedMethod(MethodHookParam param) {
+                                if (snapshot == null || !snapshot.getBoolean("registered", false)) return;
+                                Object result = param.getResult();
+                                if (!(result instanceof List<?> list)) return;
+                                for (Object item : list) {
+                                    if (item != null && SELF_PKG.equals(safeInvoke(getPkg, item))) return;
+                                }
+                                if (result instanceof CopyOnWriteArrayList) {
+                                    CopyOnWriteArrayList<Object> copy = new CopyOnWriteArrayList<>(list);
+                                    copy.add(virtualDeviceApp);
+                                    param.setResult(copy);
+                                } else {
+                                    List<Object> copy = new ArrayList<>(list);
+                                    copy.add(virtualDeviceApp);
+                                    param.setResult(copy);
+                                }
+                            }
+                        });
+                        HookRuntime.log("MYDEVICES_SUPPORT_HOOK_INSTALLED alt");
+                        return true;
+                    }
+                }
+            }
         } catch (Throwable failure) {
-            HookRuntime.log(token, failure);
+            HookRuntime.log("MYDEVICES_SUPPORT_HOOK_FAILED " + failure.getClass().getSimpleName());
         }
-    }
-
-    /**
-     * Hook the device list method in the MyDevices process. We look for a method that takes
-     * (List, List, String) or (String, List, List) — the same signature pattern that
-     * OHealthDeviceHook uses for the Health process. When found, we inject our band card
-     * into the first List argument.
-     */
-    private static void hookDeviceList(ClassLoader loader) throws Exception {
-        // Try known controller class names (from WatchLink reverse engineering)
-        String[] controllerClasses = {
-            "com.heytap.mydevices.device.tab.controller.DeviceTabAdapterController",
-            "com.heytap.mydevices.device.tab.DeviceTabController",
-            "com.heytap.mydevices.device.manager.DeviceManager",
-            "com.oplus.mydevices.device.DeviceListController",
-        };
-
-        for (String className : controllerClasses) {
-            Class<?> controller;
-            try {
-                controller = XposedHelpers.findClass(className, loader);
-            } catch (Throwable missing) {
-                continue;
-            }
-
-            // Find a method that takes (List, List, String) or (String, List, List)
-            for (Method method : allMethods(controller)) {
-                Class<?>[] params = method.getParameterTypes();
-                int listIndex = -1;
-                if (params.length == 3
-                        && params[0] == List.class && params[1] == List.class
-                        && params[2] == String.class) {
-                    listIndex = 0;
-                } else if (params.length == 3
-                        && params[0] == String.class && params[1] == List.class
-                        && params[2] == List.class) {
-                    listIndex = 1;
-                }
-                if (listIndex < 0) continue;
-
-                final int idx = listIndex;
-                XposedBridge.hookMethod(method, new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
-                        Bundle shown = snapshot;
-                        if (shown == null || !shown.getBoolean("registered", false)) return;
-                        if (param.args.length <= idx || !(param.args[idx] instanceof List<?> current)) return;
-                        try {
-                            Object info = deviceInfo(loader, shown);
-                            if (info == null) return;
-                            @SuppressWarnings("unchecked")
-                            List<Object> list = (List<Object>) param.args[idx];
-                            // Only add if not already present
-                            for (Object item : list) {
-                                if (matchesRow(loader, item, shown)) return;
-                            }
-                            list.add(info);
-                            HookRuntime.log("MYDEVICES_BAND_INJECTED");
-                        } catch (Throwable failure) {
-                            HookRuntime.log("MYDEVICES_INJECT_FAIL "
-                                    + failure.getClass().getSimpleName());
-                        }
-                    }
-                });
-                HookRuntime.log("MYDEVICES_LIST_HOOK_INSTALLED " + className + "." + method.getName());
-                return;
-            }
-        }
-        // If no known class found, try scanning for any method with (List, List, String) signature
-        hookGenericList(loader);
-    }
-
-    /** Fallback: scan all classes for a method matching (List, List, String). */
-    private static void hookGenericList(ClassLoader loader) throws Exception {
-        // Try common device list method patterns
-        String[] candidates = {
-            "getDeviceList", "loadDevices", "refreshDevices",
-            "queryDevices", "getAllDevices", "fetchDevices"
-        };
-        for (String methodName : candidates) {
-            try {
-                Class<?> clazz = XposedHelpers.findClass(
-                    "com.heytap.mydevices.device.tab.DeviceTabFragment", loader);
-                Method method = clazz.getDeclaredMethod(methodName, List.class, List.class, String.class);
-                final int idx = 0;
-                XposedBridge.hookMethod(method, new XC_MethodHook() {
-                    @Override
-                    protected void beforeHookedMethod(MethodHookParam param) {
-                        Bundle shown = snapshot;
-                        if (shown == null || !shown.getBoolean("registered", false)) return;
-                        if (param.args.length <= idx || !(param.args[idx] instanceof List<?> current)) return;
-                        try {
-                            Object info = deviceInfo(loader, shown);
-                            if (info == null) return;
-                            @SuppressWarnings("unchecked")
-                            List<Object> list = (List<Object>) param.args[idx];
-                            for (Object item : list) {
-                                if (matchesRow(loader, item, shown)) return;
-                            }
-                            list.add(info);
-                        } catch (Throwable ignored) { }
-                    }
-                });
-                HookRuntime.log("MYDEVICES_LIST_HOOK_INSTALLED generic " + methodName);
-                return;
-            } catch (Throwable missing) { }
-        }
-        throw new NoSuchMethodException("DEVICE_LIST");
-    }
-
-    private static void hookRefresh(ClassLoader loader) throws Exception {
-        // Hook the refresh method to re-inject after a device list clear
-        String[] controllerClasses = {
-            "com.heytap.mydevices.device.tab.controller.DeviceTabAdapterController",
-            "com.heytap.mydevices.device.tab.DeviceTabController",
-        };
-        for (String className : controllerClasses) {
-            Class<?> controller;
-            try {
-                controller = XposedHelpers.findClass(className, loader);
-            } catch (Throwable missing) {
-                continue;
-            }
-            for (Method method : allMethods(controller)) {
-                if (method.getParameterCount() == 0
-                        && method.getReturnType() == void.class
-                        && (method.getName().contains("refresh")
-                            || method.getName().contains("load")
-                            || method.getName().contains("init"))) {
-                    XposedBridge.hookMethod(method, new XC_MethodHook() {
-                        @Override
-                        protected void afterHookedMethod(MethodHookParam param) {
-                            Bundle shown = snapshot;
-                            if (shown == null || !shown.getBoolean("registered", false)) return;
-                            HookRuntime.log("MYDEVICES_REFRESH_NOTIFIED");
-                        }
-                    });
-                    HookRuntime.log("MYDEVICES_REFRESH_HOOK_INSTALLED " + method.getName());
-                    return;
-                }
-            }
-        }
-    }
-
-    private static List<Method> allMethods(Class<?> type) {
-        ArrayList<Method> all = new ArrayList<>();
-        for (Class<?> current = type; current != null && current != Object.class; current = current.getSuperclass()) {
-            for (Method method : current.getDeclaredMethods()) all.add(method);
-        }
-        return all;
-    }
-
-    /** Build a UserDeviceInfo-like object for the device space. */
-    private static Object deviceInfo(ClassLoader loader, Bundle shown) throws Exception {
-        // Try the known info class from the Health process (same class may exist in MyDevices)
-        Class<?> infoClass = null;
-        String[] infoNames = {
-            "com.heytap.health.devicemanager.processor.bean.UserDeviceInfo",
-            "com.heytap.mydevices.device.bean.UserDeviceInfo",
-            "com.heytap.mydevices.device.bean.DeviceInfo",
-            "com.oplus.mydevices.sdk.DeviceInfo",
-        };
-        for (String name : infoNames) {
-            try {
-                infoClass = XposedHelpers.findClass(name, loader);
-                break;
-            } catch (Throwable missing) { }
-        }
-        if (infoClass == null) {
-            // Try WearableDevice wrapper
-            String[] wearableNames = {
-                "com.heytap.health.device.tab.bean.WearableDevice",
-                "com.heytap.mydevices.device.bean.WearableDevice",
-            };
-            for (String name : wearableNames) {
-                try {
-                    Class<?> wearable = XposedHelpers.findClass(name, loader);
-                    Object info = XposedHelpers.newInstance(infoClass != null ? infoClass : findAnyBean(loader));
-                    if (info == null) return null;
-                    fillInfo(info, shown);
-                    return XposedHelpers.newInstance(wearable, info);
-                } catch (Throwable missing) { }
-            }
-            return null;
-        }
-
-        Object info = XposedHelpers.newInstance(infoClass);
-        fillInfo(info, shown);
-        return info;
-    }
-
-    private static Class<?> findAnyBean(ClassLoader loader) {
-        String[] names = {
-            "com.heytap.health.devicemanager.processor.bean.UserDeviceInfo",
-            "com.heytap.mydevices.device.bean.UserDeviceInfo",
-            "com.heytap.mydevices.device.bean.DeviceInfo",
-        };
-        for (String name : names) {
-            try {
-                return XposedHelpers.findClass(name, loader);
-            } catch (Throwable missing) { }
-        }
-        return null;
-    }
-
-    private static void fillInfo(Object info, Bundle shown) {
-        String mac = shown.getString("mac", "");
-        String deviceId = shown.getString("deviceId", "");
-        String name = shown.getString("name", "华为穿戴设备");
-        try { XposedHelpers.callMethod(info, "setMac", mac); } catch (Throwable ignored) { }
-        try { XposedHelpers.callMethod(info, "setDeviceUniqueId", mac.isEmpty() ? deviceId : mac); } catch (Throwable ignored) { }
-        try { XposedHelpers.callMethod(info, "setModel", "OB19B1"); } catch (Throwable ignored) { }
-        try { XposedHelpers.callMethod(info, "setDeviceType", 2); } catch (Throwable ignored) { }
-        try { XposedHelpers.callMethod(info, "setManufacturer", "OPPO"); } catch (Throwable ignored) { }
-        try { XposedHelpers.callMethod(info, "setDeviceName", name); } catch (Throwable ignored) { }
-        int battery = shown.getInt("battery", -1);
-        try { XposedHelpers.callMethod(info, "setCapacityPercent", battery >= 0 && battery <= 100 ? battery : -1); } catch (Throwable ignored) { }
-        try { XposedHelpers.callMethod(info, "setConnectionState", shown.getBoolean("connected") ? 102 : 103); } catch (Throwable ignored) { }
-        try { XposedHelpers.callMethod(info, "setBleMac", mac); } catch (Throwable ignored) { }
-    }
-
-    /** Check if a row in the device list already matches our band. */
-    private static boolean matchesRow(ClassLoader loader, Object row, Bundle shown) {
-        if (row == null) return false;
-        String mac = shown.getString("mac", "");
-        String deviceId = shown.getString("deviceId", "");
-        // Try WearableDevice.getData()
-        try {
-            if (Boolean.TRUE.equals(XposedHelpers.callMethod(row, "isWearableDevice"))) {
-                Object data = XposedHelpers.callMethod(row, "getData");
-                if (data != null) {
-                    String rowMac = String.valueOf(XposedHelpers.callMethod(data, "getMac"));
-                    if (mac.equalsIgnoreCase(rowMac)) return true;
-                    String rowId = String.valueOf(XposedHelpers.callMethod(data, "getDeviceUniqueId"));
-                    if (!deviceId.isEmpty() && deviceId.equals(rowId)) return true;
-                }
-            }
-        } catch (Throwable older) { }
-        // Try field "a" (6.11.7 renamed)
-        try {
-            Object data = XposedHelpers.getObjectField(row, "a");
-            if (data != null) {
-                String rowMac = String.valueOf(XposedHelpers.callMethod(data, "getMac"));
-                if (mac.equalsIgnoreCase(rowMac)) return true;
-            }
-        } catch (Throwable renamed) { }
         return false;
     }
 
-    /** Poll the bridge provider for band state. */
-    private static void observeSnapshots(Context context, ClassLoader loader) {
+    // ── Config hooks: inject virtual DeviceAppConfig ──
+
+    private static volatile Object virtualDeviceAppConfig;
+    private static volatile Field configManagerMapField;
+
+    private static boolean installConfigHooks(ClassLoader loader) {
+        try {
+            Class<?> cfgMgrCls = Class.forName(CONFIGURATION_MGR, false, loader);
+            Class<?> appCfgCls = Class.forName(DEVICE_APP_CONFIG_CLASS, false, loader);
+            Class<?> cardCfgCls = Class.forName(CARD_CONFIG_CLASS, false, loader);
+
+            // Create CardConfig
+            Constructor<?> cardCtor = cardCfgCls.getDeclaredConstructor(
+                    String.class, long.class, int.class, int.class);
+            cardCtor.setAccessible(true);
+            Object cardCfg = cardCtor.newInstance(SELF_PKG, 1L, 0, 1);
+
+            // Create DeviceAppConfig
+            Constructor<?> appCfgCtor = appCfgCls.getDeclaredConstructor(
+                    String.class, long.class, String.class, cardCfgCls, int.class, String.class, String.class);
+            appCfgCtor.setAccessible(true);
+            virtualDeviceAppConfig = appCfgCtor.newInstance(
+                    SELF_PKG, 1L, "1.3.1", cardCfg, -1, VIRTUAL_AUTHORITY, VIRTUAL_TABLE);
+
+            // Find config map field
+            for (Field f : cfgMgrCls.getDeclaredFields()) {
+                if (!Modifier.isStatic(f.getModifiers()) && Map.class.isAssignableFrom(f.getType())) {
+                    f.setAccessible(true);
+                    configManagerMapField = f;
+                    break;
+                }
+            }
+
+            HookRuntime.log("MYDEVICES_CONFIG_HOOK_INSTALLED");
+            return true;
+        } catch (Throwable failure) {
+            HookRuntime.log("MYDEVICES_CONFIG_HOOK_FAILED " + failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    // ── Observer hooks: capture IDeviceAppObserver ──
+
+    private static volatile Object capturedObserver;
+    private static volatile Method observerOnAdd;
+    private static volatile Method observerOnUpdated;
+    private static volatile boolean observerAddedDevice;
+    private static volatile String lastObserverDeviceId = "";
+
+    private static boolean installObserverHooks(ClassLoader loader) {
+        try {
+            Class<?> agentCls = Class.forName(APP_AGENT_MGR, false, loader);
+            Class<?> obsCls = Class.forName(DEVICE_APP_OBSERVER_CLASS, false, loader);
+
+            observerOnAdd = obsCls.getMethod("onDeviceAdd", String.class);
+            observerOnUpdated = obsCls.getMethod("onDeviceUpdated", String.class);
+
+            Method addObs = agentCls.getDeclaredMethod("addDeviceObserver", String.class, obsCls);
+            XposedBridge.hookMethod(addObs, new XC_MethodHook() {
+                @Override
+                protected void afterHookedMethod(MethodHookParam param) {
+                    if (SELF_PKG.equals(param.args[0]) && param.args[1] != null) {
+                        capturedObserver = param.args[1];
+                        observerAddedDevice = false;
+                        HookRuntime.log("MYDEVICES_OBSERVER_CAPTURED");
+                        worker.post(MyDevicesSpaceHook::pushObserverState);
+                    }
+                }
+            });
+            HookRuntime.log("MYDEVICES_OBSERVER_HOOK_INSTALLED");
+            return true;
+        } catch (Throwable failure) {
+            HookRuntime.log("MYDEVICES_OBSERVER_HOOK_FAILED " + failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    private static void pushObserverState() {
+        Object obs = capturedObserver;
+        Bundle snap = snapshot;
+        if (obs == null || snap == null || !snap.getBoolean("registered", false)) return;
+        String deviceId = snap.getString("deviceId", "");
+        if (deviceId.isEmpty()) return;
+        try {
+            if (!observerAddedDevice || !deviceId.equals(lastObserverDeviceId)) {
+                observerOnAdd.invoke(obs, deviceId);
+                observerAddedDevice = true;
+                lastObserverDeviceId = deviceId;
+            } else if (observerOnUpdated != null) {
+                observerOnUpdated.invoke(obs, deviceId);
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    // ── Provider query hooks: return DeviceModel JSON ──
+
+    private static Class<?> resolveProviderQueryByReflection(ClassLoader loader) {
+        try {
+            Class<?> scannerCls = Class.forName(DEVICE_APP_SCANNER, false, loader);
+            for (Method m : scannerCls.getDeclaredMethods()) {
+                Class<?> ret = m.getReturnType();
+                if (ret == null || ret.isPrimitive() || ret == Object.class
+                        || ret.getName().startsWith("java.")) continue;
+                try {
+                    Method qa = ret.getDeclaredMethod("queryAllDevices", String.class);
+                    Method qb = ret.getDeclaredMethod("queryDeviceById", String.class, String.class);
+                    if (List.class.isAssignableFrom(qa.getReturnType()) && qb.getReturnType() == String.class) {
+                    return ret;
+                }
+            } catch (NoSuchMethodException ignored) { }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    private static boolean installProviderQueryHooks(Class<?> queryCls, ClassLoader loader) {
+        try {
+            Method queryAll = queryCls.getDeclaredMethod("queryAllDevices", String.class);
+            XposedBridge.hookMethod(queryAll, new XC_MethodHook() {
+                @Override
+                protected Object beforeHookedMethod(MethodHookParam param) {
+                    Object rawUri = param.args[0];
+                    if (isVirtualUri(rawUri)) {
+                        if (snapshot == null || !snapshot.getBoolean("registered", false)) {
+                            return Collections.emptyList();
+                        }
+                        String json = currentDeviceJson();
+                        if (json.isEmpty()) return Collections.emptyList();
+                        HookRuntime.log("MYDEVICES_QUERY_SERVED");
+                        return Collections.singletonList(json);
+                    }
+                    return null; // proceed with original
+                }
+            });
+
+            Method queryById = queryCls.getDeclaredMethod("queryDeviceById", String.class, String.class);
+            XposedBridge.hookMethod(queryById, new XC_MethodHook() {
+                @Override
+                protected Object beforeHookedMethod(MethodHookParam param) {
+                    Object rawUri = param.args[0];
+                    if (isVirtualUri(rawUri)) {
+                        if (snapshot == null || !snapshot.getBoolean("registered", false)) return "";
+                        return currentDeviceJson();
+                    }
+                    return null;
+                }
+            });
+            HookRuntime.log("MYDEVICES_PROVIDER_QUERY_HOOK_INSTALLED");
+            return true;
+        } catch (Throwable failure) {
+            HookRuntime.log("MYDEVICES_PROVIDER_QUERY_HOOK_FAILED " + failure.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    // ── DeviceModel JSON generation ──
+
+    private static String currentDeviceJson() {
+        Bundle snap = snapshot;
+        if (snap == null || !snap.getBoolean("registered", false)) return "";
+        String deviceId = snap.getString("deviceId", "");
+        String mac = snap.getString("mac", "");
+        String name = snap.getString("name", "华为穿戴设备");
+        boolean connected = snap.getBoolean("connected", false);
+        int battery = snap.getInt("battery", -1);
+        boolean charging = snap.getBoolean("charging", false);
+        String model = snap.getString("modelId", "OB19B1");
+        String deviceType = BandCatalog.spaceType(model);
+        String iconUri = "android.resource://" + SELF_PKG + "/drawable/"
+                + BandCatalog.deviceImage(model);
+
+        long ts = System.currentTimeMillis();
+        String connectState = connected ? "CONNECTED" : "DISCONNECTED";
+
+        StringBuilder sb = new StringBuilder(512);
+        sb.append('{');
+        appendField(sb, "mDeviceId", deviceId, false);
+        appendField(sb, "mDeviceName", name, true);
+        appendField(sb, "mMacAddress", mac, true);
+        appendField(sb, "modelId", model, true);
+        appendField(sb, "mDeviceType", deviceType, true);
+        appendField(sb, "iconUrl", iconUri, true);
+        appendField(sb, "mIconUrl", iconUri, true);
+        appendField(sb, "mConnectState", connectState, true);
+        appendField(sb, "mAuthority", VIRTUAL_AUTHORITY, true);
+        sb.append(",\"isActive\":").append(connected);
+        sb.append(",\"cardStyle\":1");
+        sb.append(",\"timestamp\":").append(ts);
+        sb.append(",\"versionCode\":1");
+        sb.append(",\"feature\":0");
+        sb.append(",\"linkageVersion\":0");
+        sb.append(",\"autoSwitch\":false");
+        sb.append(",\"revision\":").append(ts);
+        sb.append(",\"connection\":{");
+        appendField(sb, "connectState", connectState, false);
+        appendField(sb, "coordinationState", "DEFAULT", true);
+        sb.append(",\"lastConnectTime\":").append(connected ? ts : 0L);
+        sb.append(",\"lastDisconnectTime\":").append(connected ? 0L : ts);
+        sb.append('}');
+        if (battery >= 0 && battery <= 100) {
+            sb.append(",\"mBatteryInfoList\":[{");
+            sb.append("\"batteryType\":\"SINGLE\",\"value\":").append(battery);
+            sb.append(",\"charge\":").append(charging);
+            sb.append("}],\"mBatteryList\":[").append(battery).append(']');
+        }
+        sb.append('}');
+        return sb.toString();
+    }
+
+    private static void appendField(StringBuilder sb, String key, String value, boolean comma) {
+        if (comma) sb.append(',');
+        sb.append('"').append(key).append("\":\"");
+        if (value != null) {
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                switch (c) {
+                    case '"': sb.append("\\\""); break;
+                    case '\\': sb.append("\\\\"); break;
+                    case '\n': sb.append("\\n"); break;
+                    case '\r': sb.append("\\r"); break;
+                    case '\t': sb.append("\\t"); break;
+                    default:
+                        if (c < 0x20) {
+                            sb.append(String.format(java.util.Locale.ROOT, "\\u%04x", (int) c));
+                        } else {
+                            sb.append(c);
+                        }
+                }
+            }
+        }
+        sb.append('"');
+    }
+
+    // ── Snapshot polling ──
+
+    private static void observeSnapshots(Context context) {
         final Context app = context.getApplicationContext();
         Runnable[] refresh = new Runnable[1];
         refresh[0] = () -> {
             Bundle result = fromProvider(app);
             if (result != null) {
                 snapshot = result;
-            }
-            main.post(() -> {
-                Bundle previous = snapshot;
-                if (result != null) {
-                    snapshot = result;
+                // Push state to observer if captured
+                if (capturedObserver != null) {
+                    worker.post(MyDevicesSpaceHook::pushObserverState);
                 }
-            });
+            }
             worker.postDelayed(refresh[0], 5_000L);
         };
         ContentObserver observer = new ContentObserver(worker) {
@@ -366,5 +459,63 @@ public final class MyDevicesSpaceHook {
         } catch (Throwable failure) {
             return null;
         }
+    }
+
+    // ── Broadcast IPC from app process to MyDevices ──
+
+    private static final String ACTION_SYNC = SELF_PKG + ".mydevices.SYNC_V1";
+
+    private static void registerSyncReceiver(Context context) {
+        final Context app = context.getApplicationContext();
+        try {
+            BroadcastReceiver r = new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context ctx, Intent intent) {
+                    if (snapshot == null) return;
+                    Bundle result = fromProvider(app);
+                    if (result != null) {
+                        snapshot = result;
+                        if (capturedObserver != null) {
+                            worker.post(MyDevicesSpaceHook::pushObserverState);
+                        }
+                        // Also inject into config map
+                        Object mgr = capturedConfigManager;
+                        if (mgr != null) putInConfigMap(mgr, true);
+                    }
+                }
+            };
+            app.registerReceiver(r, new IntentFilter(ACTION_SYNC),
+                    Context.RECEIVER_EXPORTED);
+            HookRuntime.log("MYDEVICES_SYNC_RECEIVER_REGISTERED");
+        } catch (Throwable failure) {
+            HookRuntime.log("MYDEVICES_SYNC_RECEIVER_FAILED " + failure.getClass().getSimpleName());
+        }
+    }
+
+    private static volatile Object capturedConfigManager;
+
+    private static void putInConfigMap(Object mgr, boolean enabled) {
+        Field f = configManagerMapField;
+        if (mgr == null || f == null || virtualDeviceAppConfig == null) return;
+        try {
+            Object raw = f.get(mgr);
+            if (raw instanceof Map<?, ?> map) {
+                @SuppressWarnings("unchecked")
+                Map<Object, Object> m = (Map<Object, Object>) map;
+                if (enabled) m.put(SELF_PKG, virtualDeviceAppConfig);
+                else m.remove(SELF_PKG);
+            }
+        } catch (Throwable ignored) { }
+    }
+
+    // ── Helpers ──
+
+    private static boolean isVirtualUri(Object rawUri) {
+        if (!(rawUri instanceof String uri)) return false;
+        return uri.contains(VIRTUAL_AUTHORITY);
+    }
+
+    private static Object safeInvoke(Method m, Object target) {
+        try { return m.invoke(target); } catch (Throwable ignored) { return null; }
     }
 }
