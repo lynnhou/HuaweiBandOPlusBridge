@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.database.ContentObserver;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -300,31 +301,36 @@ public final class MyDevicesSpaceHook {
             Method queryAll = queryCls.getDeclaredMethod("queryAllDevices", String.class);
             XposedBridge.hookMethod(queryAll, new XC_MethodHook() {
                 @Override
-                protected Object beforeHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(MethodHookParam param) {
                     Object rawUri = param.args[0];
                     if (isVirtualUri(rawUri)) {
                         if (snapshot == null || !snapshot.getBoolean("registered", false)) {
-                            return Collections.emptyList();
+                            param.setResult(Collections.emptyList());
+                            return;
                         }
                         String json = currentDeviceJson();
-                        if (json.isEmpty()) return Collections.emptyList();
+                        if (json.isEmpty()) {
+                            param.setResult(Collections.emptyList());
+                            return;
+                        }
                         HookRuntime.log("MYDEVICES_QUERY_SERVED");
-                        return Collections.singletonList(json);
+                        param.setResult(Collections.singletonList(json));
                     }
-                    return null; // proceed with original
                 }
             });
 
             Method queryById = queryCls.getDeclaredMethod("queryDeviceById", String.class, String.class);
             XposedBridge.hookMethod(queryById, new XC_MethodHook() {
                 @Override
-                protected Object beforeHookedMethod(MethodHookParam param) {
+                protected void beforeHookedMethod(MethodHookParam param) {
                     Object rawUri = param.args[0];
                     if (isVirtualUri(rawUri)) {
-                        if (snapshot == null || !snapshot.getBoolean("registered", false)) return "";
-                        return currentDeviceJson();
+                        if (snapshot == null || !snapshot.getBoolean("registered", false)) {
+                            param.setResult("");
+                            return;
+                        }
+                        param.setResult(currentDeviceJson());
                     }
-                    return null;
                 }
             });
             HookRuntime.log("MYDEVICES_PROVIDER_QUERY_HOOK_INSTALLED");
