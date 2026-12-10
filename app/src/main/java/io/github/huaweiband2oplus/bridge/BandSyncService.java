@@ -83,6 +83,13 @@ public final class BandSyncService extends Service {
         if (s != null) s.removeNotification(type, app, key, id, channel, category);
     }
 
+    /** Stop the band's currently ringing alarm by clearing all event alarm slots.
+     *  The alarms are re-sent on the next heartbeat sync. */
+    public static void stopAlarm() {
+        BandSession s = session();
+        if (s != null) s.stopAlarm();
+    }
+
     /** Re-apply the user's stress switch after every reconnect (Huawei Health does the same). */
     public static void reapplyStressSwitch() {
         BandSyncService current = instance;
