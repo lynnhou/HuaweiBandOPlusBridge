@@ -167,18 +167,18 @@ public final class BridgeNotificationListener extends NotificationListenerServic
                 return;
             }
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+            String pkg = sbn.getPackageName();
             String title = text(extras.getCharSequence(Notification.EXTRA_TITLE));
             String body = text(extras.getCharSequence(Notification.EXTRA_BIG_TEXT));
             if (body.isEmpty()) body = text(extras.getCharSequence(Notification.EXTRA_TEXT));
             if (title.isEmpty() && body.isEmpty()) {
                 // Don't skip alarm notifications — they need to be forwarded so they can
                 // be removed from the band when dismissed on the phone.
-                if (!pkg.contains("alarmclock") && !pkg.contains("clock")) return;
+                if (pkg == null || (!pkg.contains("alarmclock") && !pkg.contains("clock"))) return;
             }
             if (title.length() > MAX_TEXT) title = title.substring(0, MAX_TEXT);
             if (body.length() > MAX_TEXT) body = body.substring(0, MAX_TEXT);
 
-            String pkg = sbn.getPackageName();
             String app = labelFor(pkg);
             byte type = typeFor(pkg, n.category);
             long now = System.currentTimeMillis();
