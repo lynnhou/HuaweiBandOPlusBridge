@@ -636,11 +636,11 @@ public final class BandSession {
                 try {
                     HuaweiTLV t = p.getTlv();
                     if (t != null) {
-                        app = t.getString(0x02, "");
-                        key = t.getString(0x03, "");
+                        if (t.contains(0x02)) app = t.getString(0x02);
+                        if (t.contains(0x03)) key = t.getString(0x03);
                         id = t.getAsInteger(0x04, 0);
-                        channel = t.getString(0x05, "");
-                        category = t.getString(0x06, "");
+                        if (t.contains(0x05)) channel = t.getString(0x05);
+                        if (t.contains(0x06)) category = t.getString(0x06);
                     }
                 } catch (Throwable ignored) { }
                 try { hooks.onNotificationDismissed(app, key, id, channel, category); } catch (Throwable ignored) { }
@@ -648,13 +648,13 @@ public final class BandSession {
             } else if (svc == 0x02 && cmd == 0x04) {                       // 手环端通知状态变化（如电话接起/拒接）
                 try {
                     HuaweiTLV t = p.getTlv();
-                    boolean status = t != null && t.getBoolean(0x02, false);
+                    boolean status = t != null && t.contains(0x02) && Boolean.TRUE.equals(t.getBoolean(0x02));
                     // 手环说电话已接起/结束 → 手机也停掉对应的通知
                     if (status) {
                         try { hooks.onNotificationDismissed("电话", "", 0, "", "call"); } catch (Throwable ignored) { }
                     }
                 } catch (Throwable ignored) { }
-                Probe.post("hwnotify", "band state change | status=" + (p.getTlv() != null && p.getTlv().getBoolean(0x02, false)));
+                Probe.post("hwnotify", "band state change | status=" + (p.getTlv() != null && p.getTlv().contains(0x02) && Boolean.TRUE.equals(p.getTlv().getBoolean(0x02))));
             } else if (svc == 0x01 && cmd == (DeviceConfig.BatteryLevel.id_change & 0xFF)
                     && p instanceof DeviceConfig.BatteryLevel.Response) {
                 int level = ((DeviceConfig.BatteryLevel.Response) p).level & 0xFF;
