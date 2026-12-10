@@ -297,6 +297,23 @@ public final class BandSession {
         }
     }
 
+    /** Clear all event alarm slots to stop a ringing alarm. The caller must re-send
+     *  the alarm list afterwards to restore future alarms. */
+    public boolean clearAlarms() {
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return false;
+        try {
+            Alarms.EventAlarmsRequest req = new Alarms.EventAlarmsRequest(r.params());
+            // Empty list → Gadgetbridge sends a bare index-1 entry → band clears all slots
+            r.sendOnly(req);
+            Probe.post("hwalarm", "clear | all event alarm slots cleared (stop ringing)");
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwalarm", "clear fail | " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
     /**
      * Software-side "enable health research features", the way Huawei Health does on every
      * connect: a freshly reset / re-paired band leaves continuous HR, SpO2 and TruSleep OFF,
