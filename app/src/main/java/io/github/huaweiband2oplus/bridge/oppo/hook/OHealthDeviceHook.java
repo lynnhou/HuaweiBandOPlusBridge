@@ -91,6 +91,9 @@ public final class OHealthDeviceHook {
             installNativePanel(loader);
             installEmptyCloudCleanup(loader);
             installDeviceImage(loader);
+            // Install transport extras in the MAIN process too — WeChat Sports queries
+            // bound devices through the main process, not :transport.
+            attempt("OHEALTH_TRANSPORT_EXTRAS_MAIN_UNAVAILABLE", () -> installTransportExtras(loader));
             observeSnapshots(loader, true);
             resetSpaceSession();
             guardBandBond(loader);
