@@ -129,7 +129,7 @@
     <string name="header_connect">连接与互联</string>
     <string name="header_data">状态诊断</string>
     <string name="header_about">关于 O2O</string>
-    <string name="header_home_sub">华为手环 9/10/11 → OPPO 健康</string>
+    <string name="header_home_sub">华为手环 6–11 / WATCH GT / FIT / Ultimate → OPPO 健康</string>
     <string name="header_connect_sub">闹钟 · 互联开关 · 健康检测能力 · Root 增强</string>
     <string name="header_data_sub">压力 · 天气 · 运动 · 保活</string>
     <string name="header_about_sub">开源项目与使用边界</string>
@@ -286,6 +286,4 @@
     <!-- ===== 1.2.0: about ===== -->
     <string name="about_version">版本 1.2.0（versionCode 11）· 覆盖安装保留配对与历史数据</string>
 
-    <!-- ===== 1.2.0: updated guide ===== -->
-    <string name="header_home_sub">华为手环 6–11 / WATCH GT / FIT / Ultimate → OPPO 健康</string>
 </resources>
