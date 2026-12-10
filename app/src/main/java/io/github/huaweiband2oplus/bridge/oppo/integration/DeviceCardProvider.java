@@ -18,6 +18,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import io.github.huaweiband2oplus.bridge.oppo.HostIdentity;
 import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
+import io.github.huaweiband2oplus.bridge.oppo.data.DeviceImageStore;
 import io.github.huaweiband2oplus.bridge.oppo.service.BandLiveService;
 import io.github.huaweiband2oplus.bridge.oppo.service.HostKeepAlive;
 import org.json.JSONArray;
