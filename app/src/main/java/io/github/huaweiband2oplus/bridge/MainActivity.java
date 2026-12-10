@@ -877,7 +877,12 @@ public class MainActivity extends AppCompatActivity {
                         if (e1 == null || e2 == null) return false;
                         float dx = e2.getX() - e1.getX();
                         float dy = e2.getY() - e1.getY();
-                        if (Math.abs(dx) < dp(60) || Math.abs(dx) < Math.abs(dy) * 1.1f) return false;
+                        // Require a clear horizontal intent: 100dp minimum, 1.8x ratio, and
+                        // horizontal velocity must dominate. This prevents accidental page
+                        // switches during vertical scrolling.
+                        if (Math.abs(dx) < dp(100)) return false;
+                        if (Math.abs(dx) < Math.abs(dy) * 1.8f) return false;
+                        if (Math.abs(velocityX) < 200 || Math.abs(velocityX) < Math.abs(velocityY) * 1.5f) return false;
                         if (isSubPage(currentPage)) {
                             if (dx > 0) { goBack(); return true; }
                             return false;
