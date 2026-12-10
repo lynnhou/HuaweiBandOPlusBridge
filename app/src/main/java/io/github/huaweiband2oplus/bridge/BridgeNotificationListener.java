@@ -116,15 +116,33 @@ public final class BridgeNotificationListener extends NotificationListenerServic
             String key = intent.getStringExtra("key");
             int id = intent.getIntExtra("id", 0);
             String app = intent.getStringExtra("app");
+            String category = intent.getStringExtra("category");
             if (key != null && !key.isEmpty()) {
                 try { cancelNotification(key); } catch (Throwable ignored) { }
-            } else if (id != 0 && app != null && !app.isEmpty()) {
-                // Fallback: cancel by id if the band didn't send the full key
-                try {
-                    android.app.NotificationManager nm = (android.app.NotificationManager)
-                            getSystemService(Context.NOTIFICATION_SERVICE);
-                    if (nm != null) nm.cancel(id);
-                } catch (Throwable ignored) { }
+                forwarded.remove(key);
+            } else {
+                // Key is empty (e.g. call state change from band): look up the forwarded map
+                // by app name / category / id to find the actual Android notification key.
+                String foundKey = null;
+                for (Map.Entry<String, Meta> entry : forwarded.entrySet()) {
+                    Meta m = entry.getValue();
+                    if (app != null && !app.isEmpty() && !app.equals(m.app)) continue;
+                    if (category != null && !category.isEmpty() && !category.equals(m.category)) continue;
+                    if (id != 0 && id != m.id) continue;
+                    foundKey = entry.getKey();
+                    break;
+                }
+                if (foundKey != null) {
+                    try { cancelNotification(foundKey); } catch (Throwable ignored) { }
+                    forwarded.remove(foundKey);
+                } else if (id != 0) {
+                    // Last resort: cancel by id
+                    try {
+                        android.app.NotificationManager nm = (android.app.NotificationManager)
+                                getSystemService(Context.NOTIFICATION_SERVICE);
+                        if (nm != null) nm.cancel(id);
+                    } catch (Throwable ignored) { }
+                }
             }
         }
     }
