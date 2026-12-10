@@ -727,21 +727,41 @@ public final class OHealthDeviceHook {
     }
 
     private static String accountSsoid(ClassLoader loader) {
+        // Path 1: 6.9.x original class name
         try {
             Class<?> accounts = Class.forName("com.heytap.health.account.AccountHelper", false, loader);
             Object manager = accounts.getMethod("getAccountManager").invoke(null);
             return String.valueOf(manager.getClass().getMethod("getSsoid").invoke(manager));
         } catch (Throwable renamed) { }
+        // Path 2: 6.11.7 obfuscated class name
         try {
             Class<?> helper = Class.forName("com.heytap.health.wallet.utils.j", false, loader);
             Object manager = helper.getMethod("o").invoke(null);
             return String.valueOf(manager.getClass().getMethod("getSsoid").invoke(manager));
-        } catch (Throwable unavailable) {
-            return null;
-        }
+        } catch (Throwable unavailable) { }
+        // Path 3: Try AccountManager directly
+        try {
+            Class<?> accounts = Class.forName("com.heytap.health.account.AccountManager", false, loader);
+            Object manager = accounts.getField("INSTANCE").get(null);
+            if (manager != null) {
+                return String.valueOf(manager.getClass().getMethod("getSsoid").invoke(manager));
+            }
+        } catch (Throwable ignored) { }
+        // Path 4: Try to get from SharedPreferences
+        try {
+            Class<?> prefs = Class.forName("com.heytap.health.account.AccountPreferences", false, loader);
+            Object instance = prefs.getField("INSTANCE").get(null);
+            if (instance != null) {
+            Object ssoid = prefs.getMethod("getSsoid").invoke(instance);
+            if (ssoid != null) return String.valueOf(ssoid);
+            }
+        } catch (Throwable ignored) { }
+        HookRuntime.log("OHEALTH_SSOID_FAILED");
+        return null;
     }
 
     private static void saveBoundDevice(ClassLoader loader, Object info) throws Exception {
+        // Path 1: 6.9.x original class name
         try {
             Class<?> local = Class.forName(
                     "com.heytap.health.devicemanagerimpl.processor.DMLocalDeviceManager", false, loader);
@@ -749,10 +769,25 @@ public final class OHealthDeviceHook {
             local.getMethod("saveUserBoundDevice", info.getClass()).invoke(instance, info);
             return;
         } catch (ClassNotFoundException renamed) { }
-        Class<?> local = Class.forName(
-                "com.heytap.health.devicemanagerimpl.processor.o", false, loader);
-        Object instance = local.getField("INSTANCE").get(null);
-        local.getMethod("h", info.getClass()).invoke(instance, info);
+        // Path 2: 6.11.7 obfuscated class name
+        try {
+            Class<?> local = Class.forName(
+                    "com.heytap.health.devicemanagerimpl.processor.o", false, loader);
+            Object instance = local.getField("INSTANCE").get(null);
+            local.getMethod("h", info.getClass()).invoke(instance, info);
+            return;
+        } catch (Throwable renamed) { }
+        // Path 3: Try DMDeviceManager
+        try {
+            Class<?> mgr = Class.forName(
+                    "com.heytap.health.devicemanager.DMDeviceManager", false, loader);
+            Object instance = mgr.getMethod("getInstance").invoke(null);
+            if (instance != null) {
+                mgr.getMethod("saveUserBoundDevice", info.getClass()).invoke(instance, info);
+                return;
+            }
+        } catch (Throwable ignored) { }
+        HookRuntime.log("OHEALTH_SAVE_BOUND_DEVICE_FAILED");
     }
 
     /** True when the health app's current or third-party selection is this band. */
