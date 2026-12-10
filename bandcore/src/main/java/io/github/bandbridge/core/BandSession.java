@@ -297,6 +297,197 @@ public final class BandSession {
         }
     }
 
+    /**
+     * Software-side "enable health research features", the way Huawei Health does on every
+     * connect: a freshly reset / re-paired band leaves continuous HR, SpO2 and TruSleep OFF,
+     * and it refuses to show the pressure / pulse-wave arrhythmia research entries until the
+     * phone uploads its feature list.
+     *
+     * <p>Split into two independently toggleable halves so the UI can expose real switches:
+     * {@link #enableHealthSensors(boolean)} sends FitnessData 0x07/0x17, 0x24, 0x16;
+     * {@link #uploadHealthFeatures()} re-runs the 0x28 FeatureUpload handshake carrying
+     * com.huawei.health.pwvdetection and com.huawei.watch.health.arrhythmia.</p>
+     */
+    public boolean enableHealthFeatures() {
+        boolean sensors = enableHealthSensors(true);
+        uploadHealthFeatures();
+        return sensors;
+    }
+
+    /** Send the three FitnessData sensor switches Huawei Health re-applies on every connect. */
+    public boolean enableHealthSensors(boolean enabled) {
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return false;
+        try {
+            HuaweiPacket.ParamsProvider pp = r.params();
+            r.sendOnly(new FitnessData.EnableAutomaticHeartrate.Request(pp, enabled));
+            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled));
+            r.sendOnly(new FitnessData.TruSleep.Request(pp, enabled));
+            Probe.post("hwhealth", "sensors | autoHR/autoSpO2/truSleep "
+                    + (enabled ? "on" : "off"));
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwhealth", "sensor fail | " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * Force the capability list (arrhythmia / pwvdetection / ecganalysis / emotion) to be
+     * uploaded again even if the band has a cached copy. Runs on the sync worker so the
+     * 0x28 file-upload handshake never blocks the caller.
+     */
+    public boolean uploadHealthFeatures() {
+        if (phase != PHASE_READY) return false;
+        featDone = false;
+        featTries = 0;
+        featWanted = true;
+        kick.offer(Boolean.TRUE);
+        Probe.post("hwhealth", "features | pulse-wave/arrhythmia capability list queued");
+        return true;
+    }
+
+    /**
+     * Turn the band's automatic stress monitoring on (0x20/0x09 status 1) or off (status 2).
+     * Turning it on requires a stored calibration — the same one Huawei Health computes from
+     * a 60-second HRV measurement. Call {@link #calibrateStress()} first on a fresh band.
+     */
+    public boolean setStressEnabled(boolean enabled) {
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return false;
+        HuaweiStressParser.StressData calib = StressSync.loadCalib(app);
+        if (enabled && (calib == null || calib.score == 0 || calib.features.size() != 12)) return false;
+        stressSwitchOff = !enabled;
+        try {
+            r.sendOnly(new Stress.AutomaticStress.Request(r.params(), (byte) (enabled ? 1 : 2),
+                    enabled ? calib.score : (byte) 0,
+                    enabled ? calib.features : null,
+                    enabled ? (int) (calib.endTime / 1000L) : 0));
+            Probe.post("hwstress", "switch | " + (enabled ? "on" : "off"));
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwstress", "switch fail | " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /* ── 心跳直播：逐拍 RRI 流（service 0x19） ─────────────────────────────── */
+
+    /**
+     * 开始一次「心跳直播」：开手环的逐拍测量，把心跳一拍一拍换算成心率。
+     * <b>立刻返回</b>；进度和结果通过 {@link Hooks#onHrLive(HrLiveSession.Snapshot)}。
+     *
+     * <p>跟压力校准一样，测量期间占用同步循环（那几十秒不拉分钟数据），结束后恢复。
+     * 一次是有限窗口：默认 60 秒，最长 3 分钟（<b>能不能开到 3 分钟未验证</b>）。
+     * 手环 0x19 的推送节奏也没真机量过，所以 {@code snapshot().lagMs} 就是判断
+     * 「这是此刻还是几秒前」的依据。</p>
+     *
+     * @param seconds 5..180，越界会被夹住
+     * @return false = 还没连上手环 / 已经在测
+     */
+    public boolean hrLiveStart(int seconds) { return hrLiveStart(seconds, null); }
+
+    /**
+     * 同上，但把进度回调给你（{@link HrLiveSession.Callback} 给的是
+     * bpm / bpmAvg / beats / lagMs / lastBeatMsAgo 五个数），方便别的壳薄薄一层转出去。
+     */
+    public boolean hrLiveStart(int seconds, HrLiveSession.Callback callback) {
+        if (phase != PHASE_READY) return false;
+        if (hrLiveSess != null || wantHrLiveSec > 0) return false;
+        int secs = Math.max(HrLiveSession.MIN_SECONDS, Math.min(HrLiveSession.MAX_SECONDS, seconds));
+        hrLiveCallback = callback;
+        hrLiveSnap = HrLiveSession.Snapshot.starting(System.currentTimeMillis(), secs);
+        wantHrLiveSec = secs;
+        kick.offer(Boolean.TRUE);
+        return true;
+    }
+
+    /** 中途停掉心跳直播（不等它退；下一个轮询点就会收尾）。 */
+    public void hrLiveStop() {
+        HrLiveSession s = hrLiveSess;
+        if (s != null) { s.stop(); return; }
+        wantHrLiveSec = 0;                                      // 还没轮到它开：撤掉这次请求
+        if (hrLiveSnap != null && hrLiveSnap.running) hrLiveSnap = null;   // 别留一个假的「正在测」
+    }
+
+    /** 在测（或已请求、还没开始）吗。 */
+    public boolean hrLiveRunning() { return hrLiveSess != null || wantHrLiveSec > 0; }
+
+    /** 当前 / 最近一次心跳直播的快照；从来没测过 = null（结束后也保留最后一次）。 */
+    public HrLiveSession.Snapshot hrLiveSnapshot() { return hrLiveSnap; }
+
+    /**
+     * Push a phone notification to the band (service 0x02 / command 0x01).
+     * The app-side notification listener calls this through BandSyncService.
+     *
+     * @param app   sender label shown on the band
+     * @param title optional title line
+     * @param text  message body
+     * @param type  one of {@link Notifications.NotificationType}
+     * @return false when the link is not ready or the packet could not be built
+     */
+    public boolean sendNotification(String app, String title, String text, byte type) {
+        return sendNotification(app, title, text, type, 0, "", "", "");
+    }
+
+    /** Clear a notification card on the band when the phone notification is dismissed. */
+    public boolean removeNotification(byte type, String app, String key, int id,
+                                      String channel, String category) {
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return false;
+        try {
+            sendPkt(new Notifications.NotificationRemoveAction(r.params(), type,
+                    app == null ? "" : app, key == null ? "" : key, id,
+                    channel == null ? "" : channel, category == null ? "" : category));
+            Probe.post("hwnotify", "removed | " + app);
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwnotify", "remove fail | " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * Full notification push with the identifiers needed to clear the card later from the band.
+     * The extra arguments are metadata only; an empty key/id keeps the simple path identical.
+     */
+    public boolean sendNotification(String app, String title, String text, byte type,
+                                    int notificationId, String notificationKey,
+                                    String channelId, String category) {
+        if (phase != PHASE_READY || runner == null) return false;
+        try {
+            RequestRunner r = runner;
+            ArrayList<Notifications.NotificationActionRequest.TextElement> content = new ArrayList<>();
+            String sender = app == null || app.isBlank() ? "手机" : app;
+            content.add(new Notifications.NotificationActionRequest.TextElement(
+                    (byte) Notifications.TextType.sender, (byte) 1, sender));
+            if (title != null && !title.isEmpty()) {
+                content.add(new Notifications.NotificationActionRequest.TextElement(
+                        (byte) Notifications.TextType.title, (byte) 1, title));
+            }
+            content.add(new Notifications.NotificationActionRequest.TextElement(
+                    (byte) Notifications.TextType.text, (byte) 1,
+                    text == null ? "" : text));
+            Notifications.NotificationActionRequest.AdditionalParams extra =
+                    new Notifications.NotificationActionRequest.AdditionalParams();
+            extra.notificationId = notificationId;
+            extra.notificationKey = notificationKey == null ? "" : notificationKey;
+            extra.channelId = channelId == null ? "" : channelId;
+            extra.category = category == null ? "" : category;
+            extra.supportsRemoveSingle = true;
+            short msgId = (short) (System.currentTimeMillis() & 0x7FFF);
+            HuaweiPacket pk = new Notifications.NotificationActionRequest(
+                    r.params(), msgId, type, content, sender, extra);
+            pk.complete = true;
+            sendPkt(pk);
+            Probe.post("hwnotify", "sent | " + sender);
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwnotify", "fail | " + t.getClass().getSimpleName() + ":" + t.getMessage());
+            return false;
+        }
+    }
+
     /** Forget the paired identity (next start pairs as a new device). */
     public void forget() {
         try { app.getSharedPreferences(PAIR_SP, Context.MODE_PRIVATE).edit().clear().apply(); } catch (Throwable ignored) { }
@@ -460,7 +651,6 @@ public final class BandSession {
                     HuaweiTLV t = p.getTlv();
                     if (t != null) {
                         // Status may be at top level (0x02) or inside 0x81 sub-TLV
-                        // (Gadgetbridge's NotificationStateRequest puts it at 0x81/0x02).
                         if (t.contains(0x02)) {
                             status = Boolean.TRUE.equals(t.getBoolean(0x02));
                         } else {
@@ -471,7 +661,6 @@ public final class BandSession {
                         }
                     }
                 } catch (Throwable ignored) { }
-                // 手环说电话已接起/结束 → 手机也停掉对应的通知
                 if (status) {
                     try { hooks.onNotificationDismissed("电话", "", 0, "", "call"); } catch (Throwable ignored) { }
                 }
