@@ -4,6 +4,8 @@
 
 把华为手环 / 手表通过 BLE 私有协议直接读到本机，再借助 LSPosed 模块写入 OPPO 健康。**不需要华为运动健康在后台运行**，也**不需要系统蓝牙配对**：手环由 O2O 独占直连，健康数据、通知、天气、运动、压力、音乐与闹钟均由本机桥接完成。
 
+> **开发者交接**：架构、代码地图、坑位表、构建与发版流程见 [HANDOFF.md](HANDOFF.md)；本文面向使用者。
+>
 > **AI 开发免责声明**：本项目由 AI 辅助开发与维护，非华为、OPPO 官方产品，也未获得任何厂商授权。代码按 AGPL-3.0-or-later 开源，不保证在所有机型 / 固件 / ColorOS 版本上可用；使用风险与数据备份由使用者自行承担，作者与贡献者不对任何损失负责。健康数据仅供参考，不作医疗诊断依据。
 
 > **验证范围**：目前仅在 **华为手环 9（KIM-B19 / KIM-B29）** 真机完成主要链路验证。手环 6–8 / 10 / 11 与 WATCH GT / FIT / Ultimate / WATCH 系列的代号、中文名与内置模拟图属于协议兼容扩展，**尚未逐台真机确认**。1.2.0 起手表与手环共用同一套 BLE + HiChain 独占直连路径。
@@ -105,7 +107,7 @@ WatchLink（[io.github.maimaiguanfan.watchlink](https://modules.lsposed.org/modu
 
 ## 安装与升级
 
-1. 下载 GitHub Actions 最新工件 **`o2o-1.3.1-release`** 中的 `app-release.apk`。
+1. 到 **GitHub Releases** 的 [`v1.3.1`](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.1) 页面下载 `O2O-v1.3.1-release.apk`（推荐，页面同时提供 `SHA256SUMS.txt` / `MD5SUMS.txt` 校验和）；也可下载 GitHub Actions 最新工件 **`o2o-1.3.1-release`** 中的 `app-release.apk`。
 2. 从 3.4.0 / 1.0.0 / 1.0.1 / 1.1.0 / 1.2.0 **直接覆盖安装**即可：共用同一固定签名，配对密钥、OPPO 绑定 ID、历史数据全部保留，`BootReceiver` 会自动恢复桥接。
    - 来自 3.3.0 或更早（当时每次 CI 签名不同）需**仅卸载一次**旧版再装。
 3. 在 LSPosed 启用「O2O」，作用域勾选 `com.heytap.health`、`com.heytap.mydevices`、`com.coloros.alarmclock`，重启手机，并打开一次 OPPO 健康让账户被采纳。
@@ -179,6 +181,8 @@ bash ./selftest.sh                    # 协议层离线自测，298 项，无需
 
 GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据、内置 Band 9/10/11 与 WATCH GT/FIT/Ultimate 共 7 张设备图、2 张打赏收款码、ColorOS 开关与时间线日志资源、暗色模式 `values-night` / `drawable-night` / `color-night` 变体、DayNight 主题、1.3.1 的 `ColorOSDialog` 圆角弹窗资源与「应用内夜间模式、无 `setDefaultNightMode`」约束、版本号一致性、预测性返回配置、相册写入权限与固定签名证书，最后上传 `o2o-1.3.1-release`。
 
+> **正式版发布**：`.github/workflows/release.yml` 会在推 `v*` tag、手动运行 workflow，或 master 提交信息含 `[release]` 时，用仓库内固定密钥构建 APK 并创建 / 更新 GitHub Release，附带 APK 与 SHA256 / MD5 校验和。本机无 `gh` / token 时统一走 CI 发布，详见 `HANDOFF.md` §4.4–§4.5。
+>
 > `app/o2o-debug.keystore` 是仓库内提交的自分发密钥，debug 与 release 共用，保证覆盖升级不掉配对；**切勿用于应用商店正式发布**。
 
 ---
