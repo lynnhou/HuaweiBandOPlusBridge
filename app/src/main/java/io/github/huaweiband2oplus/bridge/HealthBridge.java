@@ -174,7 +174,7 @@ public final class HealthBridge {
         try { return store.count(); } catch (Throwable ignored) { return -1; }
     }
 
-    private static void publishDeviceCard(Context context, String deviceId, String mac, BandSession session) {
+    static void publishDeviceCard(Context context, String deviceId, String mac, BandSession session) {
         try {
             LocalPrefs state = LocalPrefs.open(context, "band-state");
             String raw = session.model();
