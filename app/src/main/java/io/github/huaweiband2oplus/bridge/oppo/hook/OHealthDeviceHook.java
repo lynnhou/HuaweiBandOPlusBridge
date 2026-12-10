@@ -94,6 +94,11 @@ public final class OHealthDeviceHook {
             observeSnapshots(loader, true);
             resetSpaceSession();
             guardBandBond(loader);
+            // Remember the band to the bound-device list after the first snapshot arrives.
+            // observeSnapshots starts polling; give it a few seconds to populate `snapshot`.
+            worker.postDelayed(() -> {
+                try { rememberBand(loader); } catch (Throwable ignored) { }
+            }, 5_000L);
         } else {
             attempt("OHEALTH_RECONNECT_HOOK_UNAVAILABLE", () -> hookRetryConnect(loader));
             installHostNotifications(loader, false);
