@@ -5,6 +5,7 @@ import android.content.Context;
 import android.util.Log;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
@@ -84,28 +85,33 @@ public final class AlarmBridge {
             }
             JSONArray events = cached == null ? new JSONArray() : cached.optJSONArray("events");
             if (events == null) events = new JSONArray();
-            JSONObject next = systemNext(app);
-            if (next != null) {
-                boolean found = false;
-                for (int i = 0; i < events.length(); i++) {
-                    JSONObject e = events.optJSONObject(i);
-                    if (e != null && e.optInt("slot") == 1) {
-                        events.put(i, next);
-                        found = true;
-                        break;
+            try {
+                JSONObject next = systemNext(app);
+                if (next != null) {
+                    boolean found = false;
+                    for (int i = 0; i < events.length(); i++) {
+                        JSONObject e = events.optJSONObject(i);
+                        if (e != null && e.optInt("slot") == 1) {
+                            events.put(i, next);
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found && events.length() < 5) events.put(next);
+                    BridgePrefs.setNextAlarm(app, next.optString("when"));
+                } else {
+                    BridgePrefs.setNextAlarm(app, "系统暂无闹钟");
+                    // No phone alarm: keep the band's other slots, only clear our mirrored slot.
+                    for (int i = 0; i < events.length(); i++) {
+                        JSONObject e = events.optJSONObject(i);
+                        if (e != null && e.optInt("slot") == 1
+                                && "手机闹钟".equals(e.optString("name"))) {
+                            e.put("enabled", false);
+                        }
                     }
                 }
-                if (!found && events.length() < 5) events.put(next);
-                BridgePrefs.setNextAlarm(app, next.optString("when"));
-            } else {
-                BridgePrefs.setNextAlarm(app, "系统暂无闹钟");
-                // No phone alarm: keep the band's other slots, only clear our mirrored slot.
-                for (int i = 0; i < events.length(); i++) {
-                    JSONObject e = events.optJSONObject(i);
-                    if (e != null && e.optInt("slot") == 1 && "手机闹钟".equals(e.optString("name"))) {
-                        e.put("enabled", false);
-                    }
-                }
+            } catch (JSONException failure) {
+                Log.w(TAG, "alarm merge failed: " + failure);
             }
             if (session.writeAlarms(events, cached == null ? null : cached.optJSONObject("smart"))) {
                 BridgePrefs.setAlarms(app, eventsWrapped(events, cached).toString());
