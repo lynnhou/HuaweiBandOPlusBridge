@@ -155,6 +155,20 @@ public final class EntryPoint extends XposedModule {
             });
             return;
         }
+        if ("com.huawei.health".equals(load.packageName)) {
+            probe("HUAWEI_HEALTH_PACKAGE_LOADED process=" + process);
+            whenAttached(load, app -> {
+                reportLoaded(load, app);
+                try {
+                    io.github.huaweiband2oplus.bridge.oppo.hook.HuaweiHealthDataHook.install(app, load.loader);
+                    ModuleStatusReporter.initialized(app, load.packageName,
+                            processOf(load.packageName));
+                } catch (Throwable failure) {
+                    probe("HUAWEI_HEALTH_HOOK_SKIPPED " + failure.getClass().getSimpleName());
+                }
+            });
+            return;
+        }
         if (EnvironmentTargets.isSystemUi(load.packageName)) {
             probe("SYSTEMUI_PACKAGE_LOADED pkg=" + load.packageName + " process=" + process);
             // The predicate sits on a framework class, so the hook needs no Application context and
