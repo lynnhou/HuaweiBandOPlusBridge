@@ -118,6 +118,7 @@ public final class BandSyncService extends Service {
         instance = this;
         createChannel();
         hintHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        huaweiHealthTick = this::huaweiHealthTickRun;
         try {
             startForeground(NOTIFICATION_ID, notification("正在启动"));
         } catch (Throwable failure) {
@@ -353,21 +354,21 @@ public final class BandSyncService extends Service {
 
     /** 华为运动健康模式：定期从华为运动健康的数据层读取数据并同步到 OPPO 健康。
      *  数据由 LSPosed hook 在华为运动健康进程中拦截，通过 HealthQueueProvider 写入我们的 outbox。 */
+    private Runnable huaweiHealthTick;
+
     private void scheduleHuaweiHealthSync() {
         if (hintHandler == null) return;
         hintHandler.postDelayed(huaweiHealthTick, 10_000L);
     }
 
-    private final Runnable huaweiHealthTick = () -> {
+    private void huaweiHealthTickRun() {
         if (!running) return;
-        // 在华为运动健康模式下，数据由 hook 进程拦截并写入 outbox。
-        // 这里只负责触发 HealthBridge 同步到 OPPO 健康。
         try {
             HealthBridge.sync(this, null);
         } catch (Throwable ignored) { }
         SyncLog.append(this, "huawei-health", "华为运动健康模式 · 数据同步检查");
         if (hintHandler != null) hintHandler.postDelayed(huaweiHealthTick, 30_000L);
-    };
+    }
 
     private final Runnable scanHintTick = () -> {
         if (running && session != null && !session.isReady()
