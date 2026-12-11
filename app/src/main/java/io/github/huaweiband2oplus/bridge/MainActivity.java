@@ -50,6 +50,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.bandbridge.core.BandSession;
 import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
 import io.github.huaweiband2oplus.bridge.oppo.data.ModuleReceiptStore;
 
@@ -453,6 +454,15 @@ public class MainActivity extends AppCompatActivity {
                 true, () -> BridgePrefs.healthFeatures(this), v -> {
                     BridgePrefs.setHealthFeatures(this, v);
                     applyHealth(2, v);
+                }, null);
+        // 1.3.2: activate the band-side pulse-wave arrhythmia app itself (activate +
+        // auto detection + alert), the step Huawei Health does in-app after the
+        // capability list upload.
+        addRow(health, R.drawable.ic_pulse,
+                getString(R.string.health_arrhythmia), getString(R.string.health_arrhythmia_desc),
+                true, () -> BridgePrefs.arrhythmiaSwitch(this), v -> {
+                    BridgePrefs.setArrhythmiaSwitch(this, v);
+                    applyHealth(3, v);
                 }, null);
 
         buildSettingsRows();
@@ -1534,11 +1544,33 @@ public class MainActivity extends AppCompatActivity {
 
         // Software-side health switches: what will be re-sent on every connect.
         boolean healthOn = BridgePrefs.stressSwitch(this)
-                && BridgePrefs.healthSensors(this) && BridgePrefs.healthFeatures(this);
+                && BridgePrefs.healthSensors(this) && BridgePrefs.healthFeatures(this)
+                && BridgePrefs.arrhythmiaSwitch(this);
         rows.add(new DiagRow(healthOn ? STATE_OK : STATE_WARN, R.drawable.ic_pulse,
                 getString(R.string.section_health),
                 getString(healthOn ? R.string.diag_health_all_on : R.string.diag_health_partial),
                 chipText(healthOn ? STATE_OK : STATE_WARN)));
+
+        // Pulse-wave arrhythmia analysis: the band's own hardware capability (expand
+        // bit 113/168/255) decides whether the feature can work at all; the switch above
+        // then activates it over DataSync without Huawei Health.
+        BandSession live = BandSyncService.session();
+        int arhyState;
+        String arhyDesc;
+        if (live == null || !live.isReady()) {
+            arhyState = STATE_OFF;
+            arhyDesc = getString(R.string.diag_arrhythmia_hw_unknown);
+        } else if (live.bandSupportsArrhythmia()) {
+            boolean on = BridgePrefs.arrhythmiaSwitch(this);
+            arhyState = on ? STATE_OK : STATE_WARN;
+            arhyDesc = on ? getString(R.string.diag_arrhythmia_hw_ok)
+                    : getString(R.string.diag_arrhythmia_off);
+        } else {
+            arhyState = STATE_OFF;
+            arhyDesc = getString(R.string.diag_arrhythmia_hw_no);
+        }
+        rows.add(new DiagRow(arhyState, R.drawable.ic_pulse,
+                getString(R.string.health_arrhythmia), arhyDesc, chipText(arhyState)));
 
         // Find-phone and band battery are independent of notification access.
         rows.add(new DiagRow(STATE_OK, R.drawable.ic_bell,
