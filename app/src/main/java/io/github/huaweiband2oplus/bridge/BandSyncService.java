@@ -169,7 +169,8 @@ public final class BandSyncService extends Service {
      * Send one software-side health switch to a connected band. The caller persists the
      * preference itself (synchronously on the UI thread), so a toggle made while the band
      * is disconnected is still remembered and re-sent on the next connect, exactly as
-     * Huawei Health does. which: 0 = automatic stress, 1 = sensors, 2 = capability list.
+     * Huawei Health does. which: 0 = automatic stress, 1 = sensors, 2 = capability list,
+     * 3 = pulse-wave arrhythmia analysis (activate + auto detect + alert).
      */
     public static boolean sendHealthSwitch(Context context, int which, boolean enabled) {
         Context app = context.getApplicationContext();
@@ -180,11 +181,13 @@ public final class BandSyncService extends Service {
             sent = switch (which) {
                 case 0 -> s.setStressEnabled(enabled);
                 case 1 -> s.enableHealthSensors(enabled);
+                case 3 -> s.setArrhythmiaEnabled(enabled);
                 default -> enabled && s.uploadHealthFeatures();
             };
         }
         SyncLog.append(app, "health", "用户" + (enabled ? "开启" : "关闭") + "了"
-                + (which == 0 ? "自动压力检测" : which == 1 ? "连续心率/血氧/TruSleep" : "脉搏波与心律失常能力清单")
+                + (which == 0 ? "自动压力检测" : which == 1 ? "连续心率/血氧/TruSleep"
+                : which == 3 ? "脉搏波心律失常分析" : "脉搏波与心律失常能力清单")
                 + (sent ? " · 已下发手环" : " · 手环未连接，将在下次连接时重发"));
         return sent;
     }
@@ -445,9 +448,16 @@ public final class BandSyncService extends Service {
                                 }
                                 if (BridgePrefs.healthFeatures(BandSyncService.this)) {
                                     s.uploadHealthFeatures();
+                                    // 脉搏波心律失常分析：能力清单上传后，由同步线程下发
+                                    // 激活/自动检测/提醒三条开关（GB HuaweiDataSyncArrhythmia）。
+                                    if (BridgePrefs.arrhythmiaSwitch(BandSyncService.this)) {
+                                        s.setArrhythmiaEnabled(true);
+                                    }
                                 }
                                 SyncLog.append(BandSyncService.this, "health",
-                                        "连接就绪 · 已按设置下发健康传感器与脉搏波/心律失常能力清单");
+                                        "连接就绪 · 已按设置下发健康传感器与脉搏波/心律失常能力清单"
+                                        + (BridgePrefs.arrhythmiaSwitch(BandSyncService.this)
+                                                ? "与心律失常分析开关" : ""));
                                 HuaweiWeatherSource.requestRefresh(BandSyncService.this);
                                 HuaweiWeatherSource.refreshForecast(BandSyncService.this);
                                 // Re-send the user's stress switch every session, like Huawei Health does.
