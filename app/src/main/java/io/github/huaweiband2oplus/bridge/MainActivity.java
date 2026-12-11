@@ -545,7 +545,7 @@ public class MainActivity extends AppCompatActivity {
                         startBandService();
                     }
                 })
-                .setNegativeButton(R.string.dlg_cancel, null)
+                .setNegativeButton(android.R.string.cancel, null)
                 .show();
     }
 
