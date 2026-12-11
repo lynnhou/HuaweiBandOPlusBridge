@@ -460,6 +460,10 @@ public class MainActivity extends AppCompatActivity {
 
     private void buildSettingsRows() {
         LinearLayout host = findViewById(R.id.rows_settings);
+        // ── 连接模式选择 ──
+        addActionRow(host, R.drawable.ic_device,
+                getString(R.string.settings_connection_mode), this::modeDesc,
+                this::showConnectionModeDialog);
         addActionRow(host, R.drawable.ic_moon,
                 getString(R.string.settings_theme), this::themeDesc, this::showThemeDialog);
         addActionRow(host, R.drawable.ic_palette,
@@ -495,7 +499,54 @@ public class MainActivity extends AppCompatActivity {
             case 2 -> R.string.theme_desc_dark;
             default -> R.string.theme_desc_system;
         };
-        return getString(R.string.settings_theme_desc) + " · " + getString(label);
+        return getString(R.string.settings_theme_desc) + " ﾷ " + getString(label);
+    }
+
+    private String modeDesc() {
+        int mode = BridgePrefs.connectionMode(this);
+        boolean huawei = BridgePrefs.isHuaweiHealthInstalled(this);
+        return switch (mode) {
+            case BridgePrefs.MODE_DIRECT -> getString(R.string.mode_direct);
+            case BridgePrefs.MODE_HUAWEI_HEALTH -> getString(R.string.mode_huawei_health);
+            default -> huawei ? getString(R.string.mode_auto_huawei) : getString(R.string.mode_auto_direct);
+        };
+    }
+
+    private void showConnectionModeDialog() {
+        boolean huawei = BridgePrefs.isHuaweiHealthInstalled(this);
+        int current = BridgePrefs.connectionMode(this);
+        String[] items;
+        if (huawei) {
+            items = new String[]{
+                getString(R.string.mode_auto),
+                getString(R.string.mode_direct),
+                getString(R.string.mode_huawei_health)
+            };
+        } else {
+            items = new String[]{
+                getString(R.string.mode_auto),
+                getString(R.string.mode_direct)
+            };
+        }
+        int checked = current == BridgePrefs.MODE_DIRECT ? 1 :
+                (current == BridgePrefs.MODE_HUAWEI_HEALTH ? (huawei ? 2 : 1) : 0);
+        if (!huawei && checked > 1) checked = 1;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.settings_connection_mode)
+                .setSingleChoiceItems(items, checked, (d, which) -> {
+                    int mode = which == 1 ? BridgePrefs.MODE_DIRECT :
+                            (huawei && which == 2 ? BridgePrefs.MODE_HUAWEI_HEALTH : BridgePrefs.MODE_AUTO);
+                    BridgePrefs.setConnectionMode(this, mode);
+                    d.dismiss();
+                    refresh();
+                    // If switching to direct mode from Huawei Health mode, restart service
+                    if (mode == BridgePrefs.MODE_DIRECT) {
+                        BridgePrefs.setEnabled(this, true);
+                        startBandService();
+                    }
+                })
+                .setNegativeButton(R.string.dlg_cancel, null)
+                .show();
     }
 
     private String colorDesc() {
