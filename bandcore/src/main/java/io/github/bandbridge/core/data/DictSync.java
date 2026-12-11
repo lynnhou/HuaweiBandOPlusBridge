@@ -36,6 +36,8 @@ public final class DictSync {
     public static final int EMOTION = 500031;
     public static final int HRV = 500044;
     public static final int SKIN_TEMP = 400012;
+    /** 睡眠呼吸暂停筛查结果（GB supportsSleepApnea = 扩展能力位 107；字段 847 = 风险等级）。 */
+    public static final int SLEEP_APNEA = 500002;
 
     private static final String FILESYNC = "hw.watch.health.filesync";
     private static final String MODULE = "hw.unitedevice.datadictionarysync";

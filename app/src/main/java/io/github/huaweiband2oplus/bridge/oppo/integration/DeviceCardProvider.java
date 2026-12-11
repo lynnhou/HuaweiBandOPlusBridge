@@ -101,11 +101,9 @@ public final class DeviceCardProvider extends ContentProvider {
         result.setNotificationUri(getContext().getContentResolver(), URI);
         var state = state();
         if (!state.getBoolean("registered", false)) return result;
-        // Device space shows nothing unless a provider hands it a card. The old "yield" lease
-        // could hide our card forever on devices where Health never actually rendered its own
-        // row (no Huawei Health installed, which is the only supported setup here). Only step
-        // aside when a real, fresh SDK card was seen very recently; otherwise always publish.
-        if (spaceYielded() && healthCardConfirmedFresh()) return result;
+        // Always publish the card when registered. No yield logic — in the supported setup
+        // (Huawei Health uninstalled) OPPO Health never renders its own card, so the bridge
+        // card must stay visible. A stale yield flag from a previous session must not hide it.
         String deviceId = state.getString("deviceId", "");
         if (deviceId == null || deviceId.isBlank()) return result;
         String mac = state.getString("mac", "");
@@ -311,11 +309,17 @@ public final class DeviceCardProvider extends ContentProvider {
         java.util.List<String> segments = uri.getPathSegments();
         if (segments.size() == 1 && "device_image".equals(segments.get(0))) return true;
         return segments.size() == 2 && "device_image".equals(segments.get(0))
-                && segments.get(1).matches("miband-body-\\d+\\.png");
+                && segments.get(1).endsWith(".png");
     }
 
     private String bodyIcon(io.github.huaweiband2oplus.bridge.oppo.data.LocalPrefs state) {
-        return resourceIcon(state);
+        // Use the device space's own drawable resources — always accessible.
+        // Our package's resource URIs are not loadable by the device space process.
+        String model = shapeModel(state);
+        boolean isWatch = io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog.watchForm(model);
+        return isWatch
+                ? "android.resource://com.heytap.mydevices/drawable/default_watch"
+                : "android.resource://com.heytap.mydevices/drawable/default_wristband";
     }
 
     /** Stable bundled-resource URI handed to the Health hook (Glide loads it directly). */
@@ -517,6 +521,35 @@ public final class DeviceCardProvider extends ContentProvider {
         display.putLong("lastUpdateMs", state.getLong("lastUpdateMs", 0));
         display.putLong("revision", state.getLong("revision", 0));
         display.putString("imageUri", imageUri(getContext(), state));
+        // The MyDevices-space hook asks for the bundled Huawei render bytes while it has
+        // no icon file for this device/model; it persists them into MyDevices' own cache
+        // dir so the host FileProvider + icon converter can serve the real band shape.
+        if (registered && extras != null && extras.getBoolean("needIcon")) {
+            byte[] png = deviceImagePng();
+            if (png != null && png.length > 64) {
+                display.putByteArray("iconPng", png);
+            }
+        }
         return display;
+    }
+
+    /** Bundled Huawei render bytes for the MyDevices-space hook, or null when unavailable. */
+    private byte[] deviceImagePng() {
+        try {
+            File file = io.github.huaweiband2oplus.bridge.oppo.data.DeviceImageStore.file(getContext());
+            if (file == null || !file.isFile() || file.length() <= 64 || file.length() > 220 * 1024) {
+                return null;
+            }
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+                byte[] all = out.toByteArray();
+                return all.length == file.length() ? all : null;
+            }
+        } catch (Exception | OutOfMemoryError unavailable) {
+            return null;
+        }
     }
 }

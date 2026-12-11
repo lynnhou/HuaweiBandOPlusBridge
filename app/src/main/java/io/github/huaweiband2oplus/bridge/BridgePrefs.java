@@ -209,6 +209,40 @@ public final class BridgePrefs {
         return prefs(context).getBoolean("healthFeatures", true);
     }
 
+    /**
+     * 脉搏波心律失常分析（激活 + 自动检测 + 提醒）开关；连接就绪时在能力清单之后下发。
+     * 默认开：华为运动健康本来也要用户在 App 里激活一次，O2O 直接代发，跟其余健康开关一致。
+     */
+    public static void setArrhythmiaSwitch(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("arrhythmiaSwitch", enabled).apply();
+    }
+    public static boolean arrhythmiaSwitch(Context context) {
+        return prefs(context).getBoolean("arrhythmiaSwitch", true);
+    }
+
+    /**
+     * 睡眠呼吸暂停筛查开关；连接就绪时在能力清单之后下发 900300007/900300008。
+     * 默认开：手环 9 的 TruSleep 4.0 睡眠呼吸暂停筛查本身是华为运动健康里的一次性开启项。
+     */
+    public static void setSleepApneaSwitch(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("sleepApneaSwitch", enabled).apply();
+    }
+    public static boolean sleepApneaSwitch(Context context) {
+        return prefs(context).getBoolean("sleepApneaSwitch", true);
+    }
+
+    /** 最近一晚的睡眠呼吸暂停指标（来自 TruSleep 文件的 rdi / 打鼾频率）。 */
+    public static void setSleepApnea(Context context, int rdi, int snore, long wakeMs) {
+        prefs(context).edit()
+                .putInt("apneaRdi", rdi)
+                .putInt("apneaSnore", snore)
+                .putLong("apneaAtMs", wakeMs)
+                .apply();
+    }
+    public static int sleepApneaRdi(Context context) { return prefs(context).getInt("apneaRdi", -1); }
+    public static int sleepApneaSnore(Context context) { return prefs(context).getInt("apneaSnore", -1); }
+    public static long sleepApneaAtMs(Context context) { return prefs(context).getLong("apneaAtMs", 0); }
+
     /** Master switch for the live phone-alarm mirror, shown as a ColorOS switch row. */
     public static void setAlarmMirror(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("alarmMirror", enabled).apply();
@@ -263,7 +297,9 @@ public final class BridgePrefs {
     public static int pending(Context context) { return prefs(context).getInt("pending", 0); }
     public static long lastDataAt(Context context) { return prefs(context).getLong("lastDataAt", 0); }
     public static String stage(Context context) { return prefs(context).getString("stage", ""); }
+    public static void setStage(Context context, String value) { prefs(context).edit().putString("stage", value == null ? "" : value).apply(); }
     public static String error(Context context) { return prefs(context).getString("error", ""); }
+    public static void setError(Context context, String value) { prefs(context).edit().putString("error", value == null ? "" : value).apply(); }
     public static String headline(Context context) { return prefs(context).getString("headline", ""); }
     public static long metricsAt(Context context) { return prefs(context).getLong("metricsAt", 0); }
 

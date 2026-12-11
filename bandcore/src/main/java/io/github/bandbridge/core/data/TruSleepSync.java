@@ -82,6 +82,10 @@ public final class TruSleepSync {
         o.put("minHr", s.minHeartRate); o.put("maxHr", s.maxHeartRate); o.put("avgHr", s.avgHeartRate);
         o.put("minSpo", s.minOxygenSaturation); o.put("maxSpo", s.maxOxygenSaturation); o.put("avgSpo", s.avgOxygenSaturation);
         o.put("avgBreath", s.avgBreathRate); o.put("avgHrv", s.avgHrv);
+        // 睡眠呼吸暂停核心指标：rdi = 呼吸紊乱指数（RDI，越大风险越高）；snoreFreq = 打鼾频率。
+        // -1 = 手环没给（未开启筛查 / 该晚数据不足）。
+        o.put("rdi", s.rdi);
+        o.put("snore", s.snoreFreq);
         JSONArray runs = new JSONArray();
         Map<Integer, Integer> byCode = new TreeMap<>();
         if (st != null && !st.isEmpty()) {

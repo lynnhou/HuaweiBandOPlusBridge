@@ -146,7 +146,9 @@ public final class WorkoutDetector {
         int avgHeart = hrCount == 0 ? 0 : Math.min(250, Math.max(1, hrSum / hrCount));
         int distanceM = (int) Math.min(1_000_000L, Math.round(totalSteps * STRIDE_M));
         int calories = (int) Math.min(100_000L, Math.round(totalSteps * KCAL_PER_STEP));
-        int mode = avgCadence >= 145 ? MODE_INDOOR_RUN : MODE_INDOOR_WALK;
+        // Default to outdoor modes since we can't detect indoor/outdoor without GPS.
+        // Most users run/walk outdoors, and OPPO Health shows these as more common types.
+        int mode = avgCadence >= 145 ? 2 : 1;  // 2=户外跑步, 1=健走
         return new Session(startMs, endMs, mode, Math.min(totalSteps, 1_000_000),
                 durationSec, distanceM, calories, avgHeart, avgCadence);
     }

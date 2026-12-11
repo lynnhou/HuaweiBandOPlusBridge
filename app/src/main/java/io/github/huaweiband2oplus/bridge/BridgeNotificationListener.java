@@ -116,15 +116,33 @@ public final class BridgeNotificationListener extends NotificationListenerServic
             String key = intent.getStringExtra("key");
             int id = intent.getIntExtra("id", 0);
             String app = intent.getStringExtra("app");
+            String category = intent.getStringExtra("category");
             if (key != null && !key.isEmpty()) {
                 try { cancelNotification(key); } catch (Throwable ignored) { }
-            } else if (id != 0 && app != null && !app.isEmpty()) {
-                // Fallback: cancel by id if the band didn't send the full key
-                try {
-                    android.app.NotificationManager nm = (android.app.NotificationManager)
-                            getSystemService(Context.NOTIFICATION_SERVICE);
-                    if (nm != null) nm.cancel(id);
-                } catch (Throwable ignored) { }
+                forwarded.remove(key);
+            } else {
+                // Key is empty (e.g. call state change from band): look up the forwarded map
+                // by app name / category / id to find the actual Android notification key.
+                String foundKey = null;
+                for (Map.Entry<String, Meta> entry : forwarded.entrySet()) {
+                    Meta m = entry.getValue();
+                    if (app != null && !app.isEmpty() && !app.equals(m.app)) continue;
+                    if (category != null && !category.isEmpty() && !category.equals(m.category)) continue;
+                    if (id != 0 && id != m.id) continue;
+                    foundKey = entry.getKey();
+                    break;
+                }
+                if (foundKey != null) {
+                    try { cancelNotification(foundKey); } catch (Throwable ignored) { }
+                    forwarded.remove(foundKey);
+                } else if (id != 0) {
+                    // Last resort: cancel by id
+                    try {
+                        android.app.NotificationManager nm = (android.app.NotificationManager)
+                                getSystemService(Context.NOTIFICATION_SERVICE);
+                        if (nm != null) nm.cancel(id);
+                    } catch (Throwable ignored) { }
+                }
             }
         }
     }
@@ -149,14 +167,18 @@ public final class BridgeNotificationListener extends NotificationListenerServic
                 return;
             }
             if ((n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+            String pkg = sbn.getPackageName();
             String title = text(extras.getCharSequence(Notification.EXTRA_TITLE));
             String body = text(extras.getCharSequence(Notification.EXTRA_BIG_TEXT));
             if (body.isEmpty()) body = text(extras.getCharSequence(Notification.EXTRA_TEXT));
-            if (title.isEmpty() && body.isEmpty()) return;
+            if (title.isEmpty() && body.isEmpty()) {
+                // Don't skip alarm notifications — they need to be forwarded so they can
+                // be removed from the band when dismissed on the phone.
+                if (pkg == null || (!pkg.contains("alarmclock") && !pkg.contains("clock"))) return;
+            }
             if (title.length() > MAX_TEXT) title = title.substring(0, MAX_TEXT);
             if (body.length() > MAX_TEXT) body = body.substring(0, MAX_TEXT);
 
-            String pkg = sbn.getPackageName();
             String app = labelFor(pkg);
             byte type = typeFor(pkg, n.category);
             long now = System.currentTimeMillis();
@@ -191,11 +213,19 @@ public final class BridgeNotificationListener extends NotificationListenerServic
     public void onNotificationRemoved(StatusBarNotification sbn) {
         if (sbn == null) return;
         String key = sbn.getKey();
+        boolean isAlarm = sbn.getPackageName() != null
+                && (sbn.getPackageName().contains("alarmclock")
+                    || sbn.getPackageName().contains("clock"));
         Meta m = forwarded.remove(key);
         if (m != null) {
             try {
                 BandSyncService.removeNotification(m.type, m.app, m.key, m.id, m.channel, m.category);
             } catch (Throwable ignored) { }
+            // If this was an alarm notification, stop the band's ringing alarm and
+            // re-send the alarm list so future alarms still work.
+            if (isAlarm) {
+                try { BandSyncService.stopAlarmRinging(); } catch (Throwable ignored) { }
+            }
             return;
         }
         // Fallback: the notification may not have been in `forwarded` (posted before the
@@ -212,6 +242,9 @@ public final class BridgeNotificationListener extends NotificationListenerServic
             String channel = text(n.getChannelId());
             String category = n.category == null ? "" : n.category;
             BandSyncService.removeNotification(type, app, key, id, channel, category);
+            if (isAlarm) {
+                try { BandSyncService.stopAlarmRinging(); } catch (Throwable ignored) { }
+            }
         } catch (Throwable ignored) { }
     }
 

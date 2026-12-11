@@ -83,6 +83,20 @@ public final class BandSyncService extends Service {
         if (s != null) s.removeNotification(type, app, key, id, channel, category);
     }
 
+    /** Stop the band's ringing alarm by clearing all slots, then re-send the current alarm list.
+     *  Called when the phone dismisses an alarm notification. */
+    public static void stopAlarmRinging() {
+        BandSession s = session();
+        if (s == null) return;
+        s.clearAlarms();
+        BandSyncService current = instance;
+        if (current != null && current.hintHandler != null) {
+            current.hintHandler.post(() -> {
+                try { AlarmBridge.syncNow(current); } catch (Throwable ignored) { }
+            });
+        }
+    }
+
     /** Re-apply the user's stress switch after every reconnect (Huawei Health does the same). */
     public static void reapplyStressSwitch() {
         BandSyncService current = instance;
@@ -155,7 +169,8 @@ public final class BandSyncService extends Service {
      * Send one software-side health switch to a connected band. The caller persists the
      * preference itself (synchronously on the UI thread), so a toggle made while the band
      * is disconnected is still remembered and re-sent on the next connect, exactly as
-     * Huawei Health does. which: 0 = automatic stress, 1 = sensors, 2 = capability list.
+     * Huawei Health does. which: 0 = automatic stress, 1 = sensors, 2 = capability list,
+     * 3 = pulse-wave arrhythmia analysis (activate + auto detect + alert).
      */
     public static boolean sendHealthSwitch(Context context, int which, boolean enabled) {
         Context app = context.getApplicationContext();
@@ -166,11 +181,15 @@ public final class BandSyncService extends Service {
             sent = switch (which) {
                 case 0 -> s.setStressEnabled(enabled);
                 case 1 -> s.enableHealthSensors(enabled);
+                case 3 -> s.setArrhythmiaEnabled(enabled);
+                case 4 -> s.setSleepApneaEnabled(enabled);
                 default -> enabled && s.uploadHealthFeatures();
             };
         }
         SyncLog.append(app, "health", "用户" + (enabled ? "开启" : "关闭") + "了"
-                + (which == 0 ? "自动压力检测" : which == 1 ? "连续心率/血氧/TruSleep" : "脉搏波与心律失常能力清单")
+                + (which == 0 ? "自动压力检测" : which == 1 ? "连续心率/血氧/TruSleep"
+                : which == 3 ? "脉搏波心律失常分析"
+                : which == 4 ? "睡眠呼吸暂停筛查" : "脉搏波与心律失常能力清单")
                 + (sent ? " · 已下发手环" : " · 手环未连接，将在下次连接时重发"));
         return sent;
     }
@@ -391,6 +410,31 @@ public final class BandSyncService extends Service {
                         case "ready" -> {
                             cancelScanHint();
                             BridgePrefs.noteConnected(BandSyncService.this);
+                            // Clear stale error from previous session so status shows "正常"
+                            BridgePrefs.setError(BandSyncService.this, "");
+                            BridgePrefs.setStage(BandSyncService.this, "");
+                            // Immediately publish the device card so device space shows the band
+                            // without waiting for the first sync round (which can take seconds).
+                            // HealthBridge.publishDeviceCard writes registered=true to "band-state"
+                            // and triggers DeviceCardProvider.URI notification.
+                            try {
+                                BandSession s = session;
+                                if (s != null) {
+                                    HealthBridge.publishDeviceCard(BandSyncService.this,
+                                            BridgePrefs.deviceId(BandSyncService.this),
+                                            BridgePrefs.mac(BandSyncService.this), s);
+                                }
+                            } catch (Throwable ignored) { }
+                            // Force-refresh device space immediately so the card appears without
+                            // waiting for the 2-minute heartbeat. forceCardRefresh clears stale
+                            // yield flags, notifies DeviceCardProvider.URI, and sends refresh
+                            // broadcasts to com.heytap.mydevices.
+                            try {
+                                getContentResolver().call(
+                                        android.net.Uri.parse("content://io.github.huaweiband2oplus.bridge.oppo.devices/device_info_table_new"),
+                                        "forceCardRefresh", null, null);
+                            } catch (Throwable ignored) { }
+                            lastDeviceSpaceRefresh = 0;
                             hintHandler.post(() -> {
                                 BandSession s = session;
                                 if (s == null) return;
@@ -406,9 +450,23 @@ public final class BandSyncService extends Service {
                                 }
                                 if (BridgePrefs.healthFeatures(BandSyncService.this)) {
                                     s.uploadHealthFeatures();
+                                    // 脉搏波心律失常分析：能力清单上传后，由同步线程下发
+                                    // 激活/自动检测/提醒三条开关（GB HuaweiDataSyncArrhythmia）。
+                                    if (BridgePrefs.arrhythmiaSwitch(BandSyncService.this)) {
+                                        s.setArrhythmiaEnabled(true);
+                                    }
+                                    // 睡眠呼吸暂停筛查：同模式下发筛查 + 睡眠呼吸监测两条开关
+                                    // （GB HuaweiDataSyncSleepApnea；手环 9 TruSleep 4.0 支持）。
+                                    if (BridgePrefs.sleepApneaSwitch(BandSyncService.this)) {
+                                        s.setSleepApneaEnabled(true);
+                                    }
                                 }
                                 SyncLog.append(BandSyncService.this, "health",
-                                        "连接就绪 · 已按设置下发健康传感器与脉搏波/心律失常能力清单");
+                                        "连接就绪 · 已按设置下发健康传感器与脉搏波/心律失常能力清单"
+                                        + (BridgePrefs.arrhythmiaSwitch(BandSyncService.this)
+                                                ? "与心律失常分析开关" : "")
+                                        + (BridgePrefs.sleepApneaSwitch(BandSyncService.this)
+                                                ? "与睡眠呼吸暂停筛查开关" : ""));
                                 HuaweiWeatherSource.requestRefresh(BandSyncService.this);
                                 HuaweiWeatherSource.refreshForecast(BandSyncService.this);
                                 // Re-send the user's stress switch every session, like Huawei Health does.
@@ -474,17 +532,38 @@ public final class BandSyncService extends Service {
 
                 @Override public void onNotificationDismissed(String app, String key, int id, String channel, String category) {
                     // 手环端划掉通知 → 手机也停掉对应的系统通知
+                    boolean isAlarm = "闹钟".equals(app) || (category != null && category.toLowerCase().contains("alarm"));
                     try {
                         Intent cancel = new Intent("io.github.huaweiband2oplus.bridge.CANCEL_NOTIFICATION")
                                 .setPackage(getPackageName())
                                 .putExtra("key", key == null ? "" : key)
                                 .putExtra("id", id)
                                 .putExtra("app", app == null ? "" : app)
+                                .putExtra("channel", channel == null ? "" : channel)
+                                .putExtra("category", category == null ? "" : category)
                                 .addFlags(Intent.FLAG_RECEIVER_REGISTERED_ONLY);
                         sendBroadcast(cancel);
                         SyncLog.append(BandSyncService.this, "notify",
-                                "手环端划掉通知 · 手机同步取消 · " + app);
+                                "手环端划掉通知 · 手机同步取消 ﾷ " + app + (category != null && !category.isEmpty() ? " ﾷ " + category : ""));
                     } catch (Throwable ignored) { }
+                    // If the band dismissed an alarm, also try to silence the phone alarm
+                    if (isAlarm) {
+                        try {
+                            android.media.AudioManager am = (android.media.AudioManager)
+                                    getSystemService(android.content.Context.AUDIO_SERVICE);
+                            if (am != null) {
+                                int oldVolume = am.getStreamVolume(android.media.AudioManager.STREAM_ALARM);
+                                if (oldVolume > 0) {
+                                    am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, 0, 0);
+                                    // Restore after 2 seconds
+                                    hintHandler.postDelayed(() -> {
+                                        try { am.setStreamVolume(android.media.AudioManager.STREAM_ALARM, oldVolume, 0); }
+                                        catch (Throwable ignored) { }
+                                    }, 2000L);
+                                }
+                            }
+                        } catch (Throwable ignored) { }
+                    }
                 }
 
                 @Override public void onCalibration(String state, int a, int b) {

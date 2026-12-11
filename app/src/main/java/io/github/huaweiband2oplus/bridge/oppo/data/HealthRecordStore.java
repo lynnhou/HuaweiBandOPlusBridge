@@ -521,7 +521,8 @@ public final class HealthRecordStore extends SQLiteOpenHelper {
      * hash from widening the result.
      */
     private static boolean isDeviceSleep(String kind) {
-        return "sleep_interval".equals(kind) || "sleep_stage".equals(kind) || "sleep_breath".equals(kind);
+        return "sleep_interval".equals(kind) || "sleep_stage".equals(kind) || "sleep_breath".equals(kind)
+                || "sleep_apnea".equals(kind);
     }
 
     /**

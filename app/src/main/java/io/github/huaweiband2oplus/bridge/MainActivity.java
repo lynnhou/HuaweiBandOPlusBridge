@@ -50,6 +50,7 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 
+import io.github.bandbridge.core.BandSession;
 import io.github.huaweiband2oplus.bridge.oppo.data.BandCatalog;
 import io.github.huaweiband2oplus.bridge.oppo.data.ModuleReceiptStore;
 
@@ -191,6 +192,7 @@ public class MainActivity extends AppCompatActivity {
         setupNavIndicator();
         refresh();
         RootEnhancer.probeAsync((root, lines) -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
             rootAvailable = root;
             refresh();
         }));
@@ -453,6 +455,23 @@ public class MainActivity extends AppCompatActivity {
                     BridgePrefs.setHealthFeatures(this, v);
                     applyHealth(2, v);
                 }, null);
+        // 1.3.2: activate the band-side pulse-wave arrhythmia app itself (activate +
+        // auto detection + alert), the step Huawei Health does in-app after the
+        // capability list upload.
+        addRow(health, R.drawable.ic_pulse,
+                getString(R.string.health_arrhythmia), getString(R.string.health_arrhythmia_desc),
+                true, () -> BridgePrefs.arrhythmiaSwitch(this), v -> {
+                    BridgePrefs.setArrhythmiaSwitch(this, v);
+                    applyHealth(3, v);
+                }, null);
+        // 1.3.2: band-side sleep-apnea screening (TruSleep 4.0 on Band 9, medical certified):
+        // enable the screening + sleep breathing switches the way Huawei Health does.
+        addRow(health, R.drawable.ic_moon,
+                getString(R.string.health_apnea), getString(R.string.health_apnea_desc),
+                true, () -> BridgePrefs.sleepApneaSwitch(this), v -> {
+                    BridgePrefs.setSleepApneaSwitch(this, v);
+                    applyHealth(4, v);
+                }, null);
 
         buildSettingsRows();
         buildRootRows();
@@ -495,7 +514,7 @@ public class MainActivity extends AppCompatActivity {
             case 2 -> R.string.theme_desc_dark;
             default -> R.string.theme_desc_system;
         };
-        return getString(R.string.settings_theme_desc) + " · " + getString(label);
+        return getString(R.string.settings_theme_desc) + " ﾷ " + getString(label);
     }
 
     private String colorDesc() {
@@ -561,6 +580,7 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             boolean sent = BandSyncService.sendHealthSwitch(app, which, enabled);
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 if (sent) return;
                 int message = !BandSyncService.isConnected()
                         ? R.string.health_switch_pending
@@ -684,13 +704,21 @@ public class MainActivity extends AppCompatActivity {
 
     private void setupButtons() {
         startButton.setOnClickListener(v -> {
+            if (startButton.getTag() != null && "loading".equals(startButton.getTag())) return; // debounce
             if (BandSyncService.isRunning()) {
+                startButton.setTag("loading");
+                startButton.setText("断开中…");
+                startButton.setEnabled(false);
                 stopService(new Intent(this, BandSyncService.class));
-                BridgePrefs.setEnabled(this, false);   // a deliberate stop must survive reboot
+                BridgePrefs.setEnabled(this, false);
                 BridgePrefs.setStatus(this, "已停止");
-                refresh();
+                startButton.postDelayed(this::refresh, 500);
             } else if (checkPermissions()) {
+                startButton.setTag("loading");
+                startButton.setText("连接中…");
+                startButton.setEnabled(false);
                 startBandService();
+                startButton.postDelayed(this::refresh, 500);
             }
         });
         headerBack.setOnClickListener(v -> goBack());
@@ -866,35 +894,11 @@ public class MainActivity extends AppCompatActivity {
         navFrame.animate().translationY(0f).setDuration(180).start();
     }
 
-    /** Horizontal fling switches pages; purely vertical scrolling is left to ScrollView. */
+    /** No horizontal swipe — page switching is via the bottom nav bar only.
+     *  This avoids accidental page switches during vertical scrolling. */
     private void setupGestures() {
-        final GestureDetector detector = new GestureDetector(this,
-                new GestureDetector.SimpleOnGestureListener() {
-                    @Override public boolean onDown(MotionEvent e) { return true; }
-
-                    @Override public boolean onFling(MotionEvent e1, MotionEvent e2,
-                                                    float velocityX, float velocityY) {
-                        if (e1 == null || e2 == null) return false;
-                        float dx = e2.getX() - e1.getX();
-                        float dy = e2.getY() - e1.getY();
-                        if (Math.abs(dx) < dp(60) || Math.abs(dx) < Math.abs(dy) * 1.1f) return false;
-                        if (isSubPage(currentPage)) {
-                            if (dx > 0) { goBack(); return true; }
-                            return false;
-                        }
-                        int target = dx < 0
-                                ? (currentPage < PAGE_SETTINGS ? currentPage + 1 : PAGE_HOME)
-                                : (currentPage > PAGE_HOME ? currentPage - 1 : PAGE_SETTINGS);
-                        if (target == currentPage) return false;
-                        selectPage(target, true);
-                        return true;
-                    }
-                });
-        // Returning false lets the ScrollView keep normal vertical scrolling.
-        rootScroll.setOnTouchListener((v, event) -> {
-            detector.onTouchEvent(event);
-            return false;
-        });
+        // Intentionally empty: no GestureDetector, no touch listener on rootScroll.
+        // ScrollView handles all vertical scrolling naturally.
     }
 
     private void goBack() {
@@ -1309,6 +1313,10 @@ public class MainActivity extends AppCompatActivity {
         boolean running = BandSyncService.isRunning();
         String error = BridgePrefs.error(this);
 
+        // Clear loading state on button
+        startButton.setTag(null);
+        startButton.setEnabled(true);
+
         // Exactly ONE status pill. "已停止" + "正常" side by side was contradictory.
         if (!running) {
             statusChip.setText(R.string.status_stopped);
@@ -1529,7 +1537,7 @@ public class MainActivity extends AppCompatActivity {
                 + getString(R.string.diag_forecast_detail, forecastInfo);
         rows.add(new DiagRow(forecastReady ? STATE_OK : STATE_WARN, R.drawable.ic_cloud,
                 getString(R.string.diag_forecast), forecastDesc,
-                chipText(forecastReady ? STATE_OK : STATE_WARN)));
+                forecastReady ? getString(R.string.diag_weather_ok) : chipText(STATE_WARN)));
 
         // Alarm mirroring: phone clock's next alarm and the band list we last wrote.
         String next = BridgePrefs.nextAlarm(this);
@@ -1544,11 +1552,65 @@ public class MainActivity extends AppCompatActivity {
 
         // Software-side health switches: what will be re-sent on every connect.
         boolean healthOn = BridgePrefs.stressSwitch(this)
-                && BridgePrefs.healthSensors(this) && BridgePrefs.healthFeatures(this);
+                && BridgePrefs.healthSensors(this) && BridgePrefs.healthFeatures(this)
+                && BridgePrefs.arrhythmiaSwitch(this)
+                && BridgePrefs.sleepApneaSwitch(this);
         rows.add(new DiagRow(healthOn ? STATE_OK : STATE_WARN, R.drawable.ic_pulse,
                 getString(R.string.section_health),
                 getString(healthOn ? R.string.diag_health_all_on : R.string.diag_health_partial),
                 chipText(healthOn ? STATE_OK : STATE_WARN)));
+
+        // Pulse-wave arrhythmia analysis: the band's own hardware capability (expand
+        // bit 113/168/255) decides whether the feature can work at all; the switch above
+        // then activates it over DataSync without Huawei Health.
+        BandSession live = BandSyncService.session();
+        int arhyState;
+        String arhyDesc;
+        if (live == null || !live.isReady()) {
+            arhyState = STATE_OFF;
+            arhyDesc = getString(R.string.diag_arrhythmia_hw_unknown);
+        } else if (live.bandSupportsArrhythmia()) {
+            boolean on = BridgePrefs.arrhythmiaSwitch(this);
+            arhyState = on ? STATE_OK : STATE_WARN;
+            arhyDesc = on ? getString(R.string.diag_arrhythmia_hw_ok)
+                    : getString(R.string.diag_arrhythmia_off);
+        } else {
+            arhyState = STATE_OFF;
+            arhyDesc = getString(R.string.diag_arrhythmia_hw_no);
+        }
+        rows.add(new DiagRow(arhyState, R.drawable.ic_pulse,
+                getString(R.string.health_arrhythmia), arhyDesc, chipText(arhyState)));
+
+        // Sleep-apnea screening: hardware capability bit 107 (Band 9 TruSleep 4.0 has it),
+        // then the nightly RDI (respiratory disturbance index) + snore frequency the band
+        // measured, written to OPPO Health's sleep data alongside the breath rate.
+        int apneaState;
+        String apneaDesc;
+        if (live == null || !live.isReady()) {
+            apneaState = STATE_OFF;
+            apneaDesc = getString(R.string.diag_apnea_hw_unknown);
+        } else if (live.bandSupportsSleepApnea()) {
+            int rdi = BridgePrefs.sleepApneaRdi(this);
+            if (rdi >= 0) {
+                apneaState = STATE_OK;
+                String level = rdi >= 15 ? getString(R.string.diag_apnea_rdi_high)
+                        : rdi >= 5 ? getString(R.string.diag_apnea_rdi_mid)
+                        : getString(R.string.diag_apnea_rdi_low);
+                apneaDesc = getString(R.string.diag_apnea_rdi, rdi, level,
+                        BridgePrefs.sleepApneaSnore(this));
+            } else if (BridgePrefs.sleepApneaSwitch(this)) {
+                apneaState = STATE_WARN;
+                apneaDesc = getString(R.string.diag_apnea_none);
+            } else {
+                apneaState = STATE_WARN;
+                apneaDesc = getString(R.string.diag_arrhythmia_off);
+            }
+        } else {
+            apneaState = STATE_OFF;
+            apneaDesc = getString(R.string.diag_apnea_hw_no);
+        }
+        rows.add(new DiagRow(apneaState, R.drawable.ic_moon,
+                getString(R.string.health_apnea), apneaDesc, chipText(apneaState)));
 
         // Find-phone and band battery are independent of notification access.
         rows.add(new DiagRow(STATE_OK, R.drawable.ic_bell,
@@ -1578,11 +1640,13 @@ public class MainActivity extends AppCompatActivity {
 
         // Pressure minutes downloaded from the band (rrisqi_data.bin) and written to Health.
         int stress = BridgePrefs.stress(this);
-        rows.add(new DiagRow(stress > 0 ? STATE_OK : STATE_OFF, R.drawable.ic_pulse,
+        boolean stressSwitch = BridgePrefs.stressSwitch(this);
+        int stressState = stress > 0 ? STATE_OK : (stressSwitch ? STATE_WARN : STATE_OFF);
+        rows.add(new DiagRow(stressState, R.drawable.ic_pulse,
                 getString(R.string.diag_stress),
                 stress > 0 ? getString(R.string.diag_stress_count, stress)
                         : getString(R.string.diag_stress_none),
-                chipText(stress > 0 ? STATE_OK : STATE_OFF)));
+                chipText(stressState)));
 
         // Phone media session -> band music page (needs notification access).
         boolean mediaAccess = notificationAccessEnabled();

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package io.github.huaweiband2oplus.bridge.oppo.hook;
 
+import io.github.huaweiband2oplus.bridge.oppo.hook.xposed.HookRuntime;
+
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -46,6 +48,8 @@ final class OHealthSleepDerivedWriter {
             mainDeep, mainLight, mainRem, mainWake, mainCount, mainPieces, mainSource;
     private final Method frgAccount, frgDevice, frgDate, frgIn, frgOut, frgSleep, frgDeep, frgLight,
             frgRem, frgWake, frgCount, frgPieces, frgSource;
+    /** OPPO 睡眠索引上名字像呼吸暂停的单整数入参 setter（运行时发现，找不到就空）。 */
+    private final List<Method> apneaCandidates;
 
     OHealthSleepDerivedWriter(OHealthHealthImportHook.HostContract host) throws ReflectiveOperationException {
         this.host = host;
@@ -149,6 +153,28 @@ final class OHealthSleepDerivedWriter {
         frgCount = frgClass.getMethod("setWakeCount", int.class);
         frgPieces = frgClass.getMethod("setSleepUnitDataList", List.class);
         frgSource = frgClass.getMethod("setSource", int.class);
+        apneaCandidates = discoverApneaSetters(indexClass);
+    }
+
+    /**
+     * 扫描 SleepIndex 的 setter，找名字像呼吸暂停 / 打鼾 / RDI 且单入参是整数的方法。
+     * 找到就记下来（日志里报名字）；一个都找不到就空表 —— OPPO 健康没给展示位时如实如此。
+     */
+    private static List<Method> discoverApneaSetters(Class<?> indexClass) {
+        List<Method> found = new ArrayList<>();
+        for (Method m : indexClass.getMethods()) {
+            String n = m.getName().toLowerCase(java.util.Locale.ROOT);
+            if (!n.startsWith("set") || m.getParameterCount() != 1) continue;
+            Class<?> p = m.getParameterTypes()[0];
+            if (p != int.class && p != Integer.class) continue;
+            if (n.contains("apnea") || n.contains("osa") || n.contains("snore") || n.contains("rdi")) {
+                found.add(m);
+            }
+        }
+        StringBuilder names = new StringBuilder();
+        for (Method m : found) names.append(' ').append(m.getName());
+        HookRuntime.log("OHEALTH_APNEA_FIELDS" + (found.isEmpty() ? " none" : names.toString()));
+        return found;
     }
 
     static Summary summarize(int[] values, int used) {
@@ -167,17 +193,23 @@ final class OHealthSleepDerivedWriter {
     /** Writes the 1049 and 1071 rows. Values outside the band's own accept ranges are dropped. */
     void write(Object api, String account, String device, OHealthSleepPlan.Night night,
             Summary heart, Summary spo2) throws Exception {
-        write(api, account, device, night, heart, spo2, null, true);
+        write(api, account, device, night, heart, spo2, null, true, null);
     }
 
     void write(Object api, String account, String device, OHealthSleepPlan.Night night,
             Summary heart, Summary spo2, Summary breath) throws Exception {
-        write(api, account, device, night, heart, spo2, breath, true);
+        write(api, account, device, night, heart, spo2, breath, true, null);
     }
 
     void write(Object api, String account, String device, OHealthSleepPlan.Night night,
             Summary heart, Summary spo2, Summary breath, boolean writeHrStat) throws Exception {
-        if (heart == null && spo2 == null && breath == null) return;
+        write(api, account, device, night, heart, spo2, breath, writeHrStat, null);
+    }
+
+    void write(Object api, String account, String device, OHealthSleepPlan.Night night,
+            Summary heart, Summary spo2, Summary breath, boolean writeHrStat, Integer apneaRdi)
+            throws Exception {
+        if (heart == null && spo2 == null && breath == null && apneaRdi == null) return;
         Object index = indexNew.newInstance();
         idxAccount.invoke(index, account);
         idxDevice.invoke(index, device);
@@ -196,6 +228,16 @@ final class OHealthSleepDerivedWriter {
             if (idxBreathReasonableHigh != null) idxBreathReasonableHigh.invoke(index, Integer.valueOf(200));
         }
         idxWarning.invoke(index, 0);
+        // 睡眠呼吸暂停：把 RDI 写进 OPPO 睡眠索引上每一个名字匹配的整数字段（有则写、无则跳过）。
+        if (apneaRdi != null && !apneaCandidates.isEmpty()) {
+            for (Method setter : apneaCandidates) {
+                try {
+                    setter.invoke(index, apneaRdi);
+                    HookRuntime.log("OHEALTH_APNEA_WRITTEN " + setter.getName() + "=" + apneaRdi);
+                } catch (Exception ignored) {
+                }
+            }
+        }
         host.insertRows(api, TABLE_INDEX, List.of(index));
 
         if (writeHrStat && heart != null && heart.min() >= 40 && heart.max() <= 220) {

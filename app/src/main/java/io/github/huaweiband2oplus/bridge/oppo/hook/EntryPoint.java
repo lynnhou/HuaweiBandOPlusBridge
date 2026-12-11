@@ -200,6 +200,16 @@ public final class EntryPoint extends XposedModule {
             whenAttached(load, context -> {
                 reportLoaded(load, context);
                 nudgeDeviceCards(context);
+                // Hook the device-space process directly and inject our band card into the
+                // device list. This mirrors the WatchLink approach: the ContentProvider alone
+                // is not always queried by ColorOS 17's device space, so we also inject via
+                // Xposed hooks in the MyDevices process.
+                try {
+                    io.github.huaweiband2oplus.bridge.oppo.hook.MyDevicesSpaceHook.install(
+                            context, load.loader);
+                } catch (Throwable failure) {
+                    probe("MYDEVICES_HOOK_SKIPPED " + failure.getClass().getSimpleName());
+                }
                 ModuleStatusReporter.initialized(context, load.packageName,
                         processOf(load.packageName));
             });
