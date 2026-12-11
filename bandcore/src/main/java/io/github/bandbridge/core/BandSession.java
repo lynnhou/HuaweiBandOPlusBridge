@@ -132,7 +132,7 @@ public final class BandSession {
 
     private final SampleStore samples;
     private final TruSleepStore truSleep;
-    private final DictStore stress, emotion;
+    private final DictStore stress, emotion, apnea;
 
     /* per-connection flags */
     private volatile boolean profileDirty, autoStressSent, stressSwitchOff, featWanted, featDone, wxWanted, wxAckOnly, dictKick, wantCalib, calibRunning;
@@ -140,6 +140,9 @@ public final class BandSession {
     /* 脉搏波心律失常分析：手环端应用/自动检测/提醒三个开关（GB HuaweiDataSyncArrhythmia） */
     private volatile boolean arrhythmiaWanted, arrhythmiaSent, arrhythmiaOn = true;
     private volatile int arrhythmiaTries;
+    /* 睡眠呼吸暂停筛查：手环端筛查/呼吸监测两个开关（GB HuaweiDataSyncSleepApnea） */
+    private volatile boolean apneaWanted, apneaSent, apneaOn = true;
+    private volatile int apneaTries;
     private volatile long lastTruAt, lastStressAt, lastDictAt, wxSentAt, lastDataAt;
     private volatile String lastMusicSig = "";
 
@@ -156,6 +159,7 @@ public final class BandSession {
         this.truSleep = new TruSleepStore(app);
         this.stress = new DictStore(app, "stress");
         this.emotion = new DictStore(app, DictSync.EMOTION);
+        this.apnea = new DictStore(app, "apnea");
     }
 
     /* ── public API ─────────────────────────────────────────────────────────── */
@@ -164,6 +168,8 @@ public final class BandSession {
     public TruSleepStore truSleep() { return truSleep; }
     public DictStore stress() { return stress; }
     public DictStore emotion() { return emotion; }
+    /** 手环自测的睡眠呼吸暂停筛查结果（字典类 500002；夜间风险等级）。 */
+    public DictStore apnea() { return apnea; }
     public int phase() { return phase; }
     public boolean isReady() { return phase == PHASE_READY; }
     /* System Bluetooth bond (see HuaweiLink.sysBond). Manual, user-initiated only. */
@@ -380,6 +386,31 @@ public final class BandSession {
     }
 
     /**
+     * 开/关手环端「睡眠呼吸暂停筛查」：下发 筛查(900300007)、睡眠呼吸监测(900300008) 两条
+     * DataSync 配置命令，src=hw.health.apneajsmodule → dst=hw.watch.health.osa
+     * （照抄 GB HuaweiDataSyncSleepApnea）。同样排在能力清单上传之后执行。
+     */
+    public boolean setSleepApneaEnabled(boolean on) {
+        if (phase != PHASE_READY) return false;
+        apneaOn = on;
+        apneaWanted = true;
+        apneaSent = false;
+        apneaTries = 0;
+        kick.offer(Boolean.TRUE);
+        Probe.post("hwapnea", "switch | queued " + (on ? "on" : "off"));
+        return true;
+    }
+
+    /**
+     * 手环硬件是否报告睡眠呼吸暂停筛查能力（扩展能力位 107，GB supportsSleepApnea）。
+     * 华为手环 9（TruSleep 4.0，二类医疗认证）支持；不支持时诊断页如实标注。
+     */
+    public boolean bandSupportsSleepApnea() {
+        DeviceInit di = deviceInit;
+        return di != null && di.expand != null && xbit(di.expand, 107);
+    }
+
+    /**
      * Force the capability list (arrhythmia / pwvdetection / ecganalysis / emotion) to be
      * uploaded again even if the band has a cached copy. Runs on the sync worker so the
      * 0x28 file-upload handshake never blocks the caller.
@@ -464,6 +495,53 @@ public final class BandSession {
             }
         }
         Probe.post("hwarhy", "switch | " + (on ? "on" : "off") + " done ok=" + allOk);
+        return allOk;
+    }
+
+    /* ── 睡眠呼吸暂停筛查开关（DataSync 0x37/0x01 配置命令） ────────────────── */
+
+    /**
+     * GB HuaweiDataSyncSleepApnea 的移植：src=hw.health.apneajsmodule → dst=hw.watch.health.osa，
+     *   睡眠呼吸暂停筛查    configId 900300007  action 1  TLV{01: bool}
+     *   睡眠呼吸监测        configId 900300008  action 1  TLV{01: bool}
+     * 开启后手环夜间自动筛查，结果走 TruSleep 文件（rdi 呼吸紊乱指数）与字典类 500002（风险等级）。
+     */
+    private boolean sendApneaConfigs(RequestRunner rr, boolean on) throws InterruptedException {
+        int[] ids = {900300007, 900300008};
+        String[] names = {"screening", "breathe"};
+        boolean allOk = true;
+        for (int i = 0; i < ids.length; i++) {
+            try {
+                HuaweiDataSyncCommon.ConfigData cd = new HuaweiDataSyncCommon.ConfigData();
+                cd.configId = ids[i];
+                cd.configAction = 1;
+                cd.configData = new HuaweiTLV().put(0x01, on).serialize();
+                java.util.List<HuaweiDataSyncCommon.ConfigData> list = new java.util.ArrayList<>();
+                list.add(cd);
+                HuaweiDataSyncCommon.ConfigCommandData d = new HuaweiDataSyncCommon.ConfigCommandData();
+                d.setConfigDataList(list);
+                HuaweiPacket req = new DataSync.ConfigCommand.Request(rr.params(),
+                        "hw.health.apneajsmodule", "hw.watch.health.osa", d);
+                req.complete = true;
+                try {
+                    rr.call(req, 3000L, "sleep apnea " + names[i]);
+                    Probe.post("hwapnea", names[i] + " | ok");
+                } catch (InterruptedException ie) {
+                    throw ie;
+                } catch (RequestRunner.TimeoutException te) {
+                    Probe.post("hwapnea", names[i] + " | sent, no reply");
+                } catch (Throwable t) {
+                    Probe.post("hwapnea", names[i] + " fail | " + t.getClass().getSimpleName());
+                    allOk = false;
+                }
+            } catch (InterruptedException ie) {
+                throw ie;
+            } catch (Throwable t) {
+                Probe.post("hwapnea", names[i] + " build fail | " + t.getClass().getSimpleName());
+                allOk = false;
+            }
+        }
+        Probe.post("hwapnea", "switch | " + (on ? "on" : "off") + " done ok=" + allOk);
         return allOk;
     }
 
@@ -855,6 +933,7 @@ public final class BandSession {
         kick.clear();
         profileDirty = true; autoStressSent = false; featDone = false; featTries = 0; wxSentAt = 0; lastMusicSig = "";
         arrhythmiaSent = false; arrhythmiaTries = 0;
+        apneaSent = false; apneaTries = 0;
         final Set<Integer> dictSkip = Collections.synchronizedSet(new HashSet<>());
         while (myGen == gen && phase == PHASE_READY) {
             /* ⓪ 心跳直播（0x19 逐拍流）：她 / MCP 要了一次就这里跑。
@@ -933,6 +1012,22 @@ public final class BandSession {
                 }
             }
 
+            /* ③c 睡眠呼吸暂停筛查开关：跟心律失常一样排在能力清单之后。 */
+            if (apneaWanted && featTries == 0 && !featDone && featTries < 4) {
+                featWanted = true;                             // 先补能力清单
+            }
+            if (apneaWanted && featTries > 0 && !apneaSent && apneaTries < 3) {
+                apneaWanted = false; apneaTries++;
+                if (!bandSupportsSleepApnea()) {
+                    Probe.post("hwapnea", "skip | band expand capability bit 107 not set");
+                    apneaSent = true;                          // 本轮不再重试；UI 可见不支持
+                } else {
+                    apneaSent = sendApneaConfigs(rr, apneaOn);
+                    if (myGen != gen) return;
+                    if (!apneaSent) apneaWanted = true;         // 下一轮重试（最多 3 次）
+                }
+            }
+
             /* ④ weather */
             if (wxAckOnly) { wxAckOnly = false; new WeatherSync(rr, false, false).ackDevice(); }
             if (wxWanted || System.currentTimeMillis() - wxSentAt > 60 * 60000L) {
@@ -990,6 +1085,15 @@ public final class BandSession {
                     if (myGen != gen) return;
                     if (ds.lastFailed) dictSkip.add(cls);
                     emotion.merge(recs);
+                }
+                /* ⑥b 睡眠呼吸暂停筛查结果（字典类 500002）：独立的 store，别跟情绪混。 */
+                if (!dictSkip.contains(DictSync.SLEEP_APNEA)) {
+                    long lm = apnea.lastMs();
+                    long dFrom = lm > 0 ? Math.max(lm + 1000, System.currentTimeMillis() - 10 * 86400000L) : System.currentTimeMillis() - 7 * 86400000L;
+                    List<JSONObject> recs = ds.fetch(DictSync.SLEEP_APNEA, dFrom);
+                    if (myGen != gen) return;
+                    if (ds.lastFailed) dictSkip.add(DictSync.SLEEP_APNEA);
+                    apnea.merge(recs);
                 }
                 lastDictAt = System.currentTimeMillis();
             }
