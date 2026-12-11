@@ -191,6 +191,7 @@ public class MainActivity extends AppCompatActivity {
         setupNavIndicator();
         refresh();
         RootEnhancer.probeAsync((root, lines) -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
             rootAvailable = root;
             refresh();
         }));
@@ -248,6 +249,7 @@ public class MainActivity extends AppCompatActivity {
         rootStatus = findViewById(R.id.root_status);
         startButton = findViewById(R.id.btn_start);
         diagContainer = findViewById(R.id.diag_container);
+        logContainer = findViewById(R.id.log_container);
     }
 
     /**
@@ -560,6 +562,7 @@ public class MainActivity extends AppCompatActivity {
         new Thread(() -> {
             boolean sent = BandSyncService.sendHealthSwitch(app, which, enabled);
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 if (sent) return;
                 int message = !BandSyncService.isConnected()
                         ? R.string.health_switch_pending
