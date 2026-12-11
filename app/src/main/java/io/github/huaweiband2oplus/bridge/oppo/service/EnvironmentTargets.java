@@ -16,6 +16,9 @@ public final class EnvironmentTargets {
     /** SystemUI keeps the live notice in place. Optional: the bridge works without it. */
     public static final Target SYSTEM_UI =
             new Target("com.android.systemui", "系统界面", false);
+    /** 华为运动健康 — 仅在华为运动健康模式下 hook，读取其数据写入 OPPO 健康。 */
+    public static final Target HUAWEI_HEALTH =
+            new Target("com.huawei.health", "华为运动健康", false);
     /** The installed SystemUI package on ColorOS 17; the vendor prefix lives in its classes. */
     private static final List<String> SYSTEM_UI_PACKAGES =
             List.of("com.android.systemui");
@@ -23,7 +26,7 @@ public final class EnvironmentTargets {
     /** The onboarding page checks the three hosts required by the bridge; clock stays optional. */
     public static final List<Target> REQUIRED = List.of(MI, HEALTH, DEVICES);
     /** Every declared Xposed scope, including existing optional scopes. */
-    public static final List<Target> ALL = List.of(MI, HEALTH, DEVICES, CLOCK, SYSTEM_UI);
+    public static final List<Target> ALL = List.of(MI, HEALTH, DEVICES, CLOCK, SYSTEM_UI, HUAWEI_HEALTH);
 
     /**
      * Concrete package names a device may run, vendor renames included. A caller check goes through
@@ -34,7 +37,7 @@ public final class EnvironmentTargets {
     private static List<String> buildPackages() {
         List<String> names = new java.util.ArrayList<>(List.of(
                 MI.packageName(), HEALTH.packageName(), DEVICES.packageName(),
-                CLOCK.packageName()));
+                CLOCK.packageName(), HUAWEI_HEALTH.packageName()));
         names.addAll(SYSTEM_UI_PACKAGES);
         return List.copyOf(names);
     }
