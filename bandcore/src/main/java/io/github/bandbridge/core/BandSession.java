@@ -428,7 +428,7 @@ public final class BandSession {
      * 三条一起发；这些配置命令手环通常不回包（跟情绪开关一样按 no-reply 容忍处理）。
      * 返回 true 仅代表三条都写出去了。
      */
-    private boolean sendArrhythmiaConfigs(RequestRunner rr, boolean on) {
+    private boolean sendArrhythmiaConfigs(RequestRunner rr, boolean on) throws InterruptedException {
         int[] ids = {900300004, 900300002, 900300009};
         String[] names = {"activate", "automatic", "alert"};
         boolean allOk = true;
