@@ -521,6 +521,35 @@ public final class DeviceCardProvider extends ContentProvider {
         display.putLong("lastUpdateMs", state.getLong("lastUpdateMs", 0));
         display.putLong("revision", state.getLong("revision", 0));
         display.putString("imageUri", imageUri(getContext(), state));
+        // The MyDevices-space hook asks for the bundled Huawei render bytes while it has
+        // no icon file for this device/model; it persists them into MyDevices' own cache
+        // dir so the host FileProvider + icon converter can serve the real band shape.
+        if (registered && extras != null && extras.getBoolean("needIcon")) {
+            byte[] png = deviceImagePng();
+            if (png != null && png.length > 64) {
+                display.putByteArray("iconPng", png);
+            }
+        }
         return display;
+    }
+
+    /** Bundled Huawei render bytes for the MyDevices-space hook, or null when unavailable. */
+    private byte[] deviceImagePng() {
+        try {
+            File file = io.github.huaweiband2oplus.bridge.oppo.data.DeviceImageStore.file(getContext());
+            if (file == null || !file.isFile() || file.length() <= 64 || file.length() > 220 * 1024) {
+                return null;
+            }
+            try (java.io.FileInputStream in = new java.io.FileInputStream(file)) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+                byte[] all = out.toByteArray();
+                return all.length == file.length() ? all : null;
+            }
+        } catch (Exception | OutOfMemoryError unavailable) {
+            return null;
+        }
     }
 }
