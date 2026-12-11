@@ -103,6 +103,18 @@ public final class MyDevicesSpaceHook {
 
         // Register broadcast receiver for sync from app process
         registerSyncReceiver(context);
+
+        // Periodic re-inject: every 10 seconds, check if our device is still in the
+        // observer list and re-add if it was removed. This handles the case where
+        // OPPO Health startup triggers a device list refresh that removes our card.
+        worker.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (snapshot != null && snapshot.getBoolean("registered", false)) {
+                    reinjectDevice();
+                }
+                worker.postDelayed(this, 10_000L);
+            }
+        }, 10_000L);
     }
 
     // ── Support hooks: inject virtual DeviceApp into cache list ──
