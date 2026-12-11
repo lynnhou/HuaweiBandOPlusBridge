@@ -405,6 +405,9 @@ public final class BandSyncService extends Service {
                         case "ready" -> {
                             cancelScanHint();
                             BridgePrefs.noteConnected(BandSyncService.this);
+                            // Clear stale error from previous session so status shows "正常"
+                            BridgePrefs.setError(BandSyncService.this, "");
+                            BridgePrefs.setStage(BandSyncService.this, "");
                             // Immediately publish the device card so device space shows the band
                             // without waiting for the first sync round (which can take seconds).
                             // HealthBridge.publishDeviceCard writes registered=true to "band-state"
