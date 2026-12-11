@@ -2,8 +2,8 @@
 
 > **阅读对象**：接手本仓库开发 / 维护的工程师（或下一次接手的 AI）。
 > **文档目的**：不依赖口述、不翻聊天记录，读完本文即可知道「这个项目是什么、为什么存在、怎么跑起来、代码在哪、已经做到哪一步、下一步该干什么」。
-> **版本基线**：`v1.3.1` / `versionCode 13` / 功能代码提交 `a6516c2`，交接文档与 Release 发布流程提交 `b06e13b` / 2026-12-10。
-> **正式版下载**：[GitHub Releases · v1.3.1](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.1)（页面可直接下载 APK 与 SHA256 / MD5 校验和）。
+> **版本基线**：`v1.3.2` / `versionCode 14`（2026-12-11：设备空间卡片防消失全路径 hook + 内置手环原图 + 脉搏波心律失常分析开关）；`v1.3.1` / `versionCode 13` / 功能代码提交 `a6516c2`，交接文档与 Release 发布流程提交 `b06e13b` / 2026-12-10。
+> **正式版下载**：[GitHub Releases · v1.3.2](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.2)（页面可直接下载 APK 与 SHA256 / MD5 校验和）。
 > **配套文档**：面向使用者的安装与功能说明见 [`README.md`](README.md)；本文面向开发者，两篇内容不重复。
 > **开源协议**：AGPL-3.0-or-later，第三方来源见 `NOTICE.md`。本项目由 AI 辅助开发，非华为 / OPPO 官方产品，未获任何厂商授权。
 
@@ -423,3 +423,5 @@ v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节�
 ---
 
 > **一句话交接**：这是一个「自己实现华为手环 BLE 协议、再用 LSPosed 把数据灌进 OPPO 健康」的项目；核心只在 `bandcore` + `app/bridge` 根包 + `app/oppo/hook` + `app/oppo/integration` 四处，其它 `oppo/protocol|voice|service` 多为历史遗留；出包靠 GitHub Actions，签名密钥必须保持不动，发版靠 `release.yml` 推 Release。
+
+> AI生成
