@@ -379,6 +379,7 @@ public final class MyDevicesSpaceHook {
                         capturedObserver = param.args[1];
                         observerAddedDevice = false;
                         HookRuntime.log("MYDEVICES_OBSERVER_CAPTURED");
+                        hookConcreteObserverRemoval(param.args[1].getClass());
                         worker.post(MyDevicesSpaceHook::pushObserverState);
                     }
                 }
@@ -393,7 +394,7 @@ public final class MyDevicesSpaceHook {
                     XposedBridge.hookMethod(removeObs, new XC_MethodHook() {
                         @Override
                         protected void beforeHookedMethod(MethodHookParam param) {
-                            if (param.args.length > 0 && SELF_PKG.equals(param.args[0])) {
+                            if (param.args.length > 0 && isOurKey(param.args[0])) {
                                 param.setResult(null);
                                 HookRuntime.log("MYDEVICES_OBSERVER_REMOVE_BLOCKED");
                                 // Re-add the device after a short delay
@@ -406,7 +407,9 @@ public final class MyDevicesSpaceHook {
             }
 
             // Also hook any method that takes a String and returns void in the agent manager
-            // to catch removal through alternative paths
+            // to catch removal through alternative paths. A removal keyed by OUR DEVICE ID
+            // (not the package name) must be blocked too — that is the path OPPO Health's
+            // startup triggers.
             try {
                 for (Method m : agentCls.getDeclaredMethods()) {
                     if (m.getParameterCount() == 1
@@ -417,7 +420,7 @@ public final class MyDevicesSpaceHook {
                         XposedBridge.hookMethod(m, new XC_MethodHook() {
                             @Override
                             protected void beforeHookedMethod(MethodHookParam param) {
-                                if (param.args.length > 0 && SELF_PKG.equals(param.args[0])) {
+                                if (param.args.length > 0 && isOurKey(param.args[0])) {
                                     param.setResult(null);
                                     HookRuntime.log("MYDEVICES_ALT_REMOVE_BLOCKED " + methodName);
                                     worker.postDelayed(MyDevicesSpaceHook::reinjectDevice, 1000L);
@@ -433,6 +436,46 @@ public final class MyDevicesSpaceHook {
         } catch (Throwable failure) {
             HookRuntime.log("MYDEVICES_OBSERVER_HOOK_FAILED " + failure.getClass().getSimpleName());
             return false;
+        }
+    }
+
+    /** True when the argument is our package name or our virtual device id. */
+    private static boolean isOurKey(Object arg) {
+        if (!(arg instanceof String key)) return false;
+        if (SELF_PKG.equals(key)) return true;
+        return !key.isEmpty() && key.equals(currentDeviceId());
+    }
+
+    private static final java.util.Set<Class<?>> observerRemovalHooked =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /**
+     * Hook the CONCRETE observer class's onDeviceRemoved: when OPPO Health opens and
+     * something removes our virtual device by id, block the notification here and
+     reset the added flag, so the next periodic poll re-adds the card via onDeviceAdd
+     * (the 1.3.2-first-try only sent onDeviceUpdated after a removal, which cannot
+     * resurrect a dropped card).
+     */
+    private static void hookConcreteObserverRemoval(Class<?> implClass) {
+        if (implClass == null || !observerRemovalHooked.add(implClass)) return;
+        try {
+            Method onRemoved = implClass.getMethod("onDeviceRemoved",
+                    String.class, boolean.class, String.class);
+            XposedBridge.hookMethod(onRemoved, new XC_MethodHook() {
+                @Override
+                protected void beforeHookedMethod(MethodHookParam param) {
+                    if (param.args.length > 0 && isOurKey(param.args[0])) {
+                        param.setResult(null);
+                        observerAddedDevice = false;      // next poll re-adds via onDeviceAdd
+                        HookRuntime.log("MYDEVICES_DEVICE_REMOVE_BLOCKED");
+                        Object mgr = capturedConfigManager;
+                        if (mgr != null) putInConfigMap(mgr, true);
+                    }
+                }
+            });
+            HookRuntime.log("MYDEVICES_OBSERVER_REMOVAL_GUARD " + implClass.getSimpleName());
+        } catch (Throwable missing) {
+            HookRuntime.log("MYDEVICES_OBSERVER_REMOVAL_GUARD_UNAVAILABLE " + missing.getClass().getSimpleName());
         }
     }
 
