@@ -259,14 +259,24 @@
     <string name="health_features_desc">重新上传 feature_CN_device.txt 能力清单，包含 com.huawei.health.pwvdetection 与 com.huawei.watch.health.arrhythmia，让手环显示对应研究入口</string>
     <string name="health_arrhythmia">脉搏波心律失常分析</string>
     <string name="health_arrhythmia_desc">能力清单上传后下发激活 / 自动检测 / 提醒三条开关（DataSync 900300004/002/009），手环端周期测量与异常提醒无需华为运动健康激活</string>
+    <string name="health_apnea">睡眠呼吸暂停筛查</string>
+    <string name="health_apnea_desc">能力清单上传后下发筛查 + 睡眠呼吸监测两条开关（DataSync 900300007/008，手环 9 TruSleep 4.0 支持），夜间自动筛查；呼吸暂停指数（RDI）与打鼾频率见诊断页</string>
     <string name="health_switch_pending">手环未连接，设置已保存，下次连接时自动重发</string>
     <string name="health_switch_failed">下发失败，设置已保存，下次连接时会自动重试</string>
-    <string name="diag_health_all_on">压力 / 传感器 / 能力清单 / 心律失常分析均开启 · 每次连接会重发</string>
+    <string name="diag_health_all_on">压力 / 传感器 / 能力清单 / 心律失常 / 呼吸暂停均开启 · 每次连接会重发</string>
     <string name="diag_health_partial">部分开关已关闭 · 到「连接 → 健康检测能力」逐项打开</string>
     <string name="diag_arrhythmia_hw_ok">手环硬件支持心律失常分析 · 已随连接下发激活开关</string>
     <string name="diag_arrhythmia_off">手环硬件支持 · 但开关已关闭 · 到「连接 → 健康检测能力」打开</string>
     <string name="diag_arrhythmia_hw_no">手环硬件未报告心律失常能力 · 该功能不可用（扩展能力位 113/168/255）</string>
     <string name="diag_arrhythmia_hw_unknown">手环能力位未读取到 · 连接后可确认是否支持心律失常分析</string>
+    <string name="diag_apnea_hw_ok">手环硬件支持睡眠呼吸暂停筛查（TruSleep 4.0）· 已随连接下发筛查开关</string>
+    <string name="diag_apnea_hw_no">手环硬件未报告睡眠呼吸暂停能力 · 该功能不可用（扩展能力位 107）</string>
+    <string name="diag_apnea_hw_unknown">手环能力位未读取到 · 连接后可确认是否支持睡眠呼吸暂停筛查</string>
+    <string name="diag_apnea_rdi">昨晚呼吸紊乱指数 RDI %1$d（%2$s）· 打鼾频率 %3$d · 数据已同步 OPPO 健康</string>
+    <string name="diag_apnea_rdi_low">正常偏低</string>
+    <string name="diag_apnea_rdi_mid">轻度风险</string>
+    <string name="diag_apnea_rdi_high">中高风险，建议就医筛查</string>
+    <string name="diag_apnea_none">暂无呼吸暂停读数 · 开启筛查并佩戴入睡后，次日上午可见 RDI</string>
 
     <!-- ===== 1.2.0: Root secondary page ===== -->
     <string name="root_page_title">Root 增强 · 具体操作</string>
