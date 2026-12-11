@@ -137,6 +137,9 @@ public final class BandSession {
     /* per-connection flags */
     private volatile boolean profileDirty, autoStressSent, stressSwitchOff, featWanted, featDone, wxWanted, wxAckOnly, dictKick, wantCalib, calibRunning;
     private volatile int featTries, round;
+    /* 脉搏波心律失常分析：手环端应用/自动检测/提醒三个开关（GB HuaweiDataSyncArrhythmia） */
+    private volatile boolean arrhythmiaWanted, arrhythmiaSent, arrhythmiaOn = true;
+    private volatile int arrhythmiaTries;
     private volatile long lastTruAt, lastStressAt, lastDictAt, wxSentAt, lastDataAt;
     private volatile String lastMusicSig = "";
 
@@ -350,6 +353,33 @@ public final class BandSession {
     }
 
     /**
+     * 手环硬件是否报告脉搏波心律失常分析能力（扩展能力位 113/168/255，任一即真）。
+     * 可在 UI 诊断里如实显示：不支持则无法开启，别再当 bug 追。
+     */
+    public boolean bandSupportsArrhythmia() {
+        DeviceInit di = deviceInit;
+        return di != null && di.expand != null
+                && (xbit(di.expand, 113) || xbit(di.expand, 168) || xbit(di.expand, 255));
+    }
+
+    /**
+     * 开/关手环端「脉搏波心律失常分析」：一次性下发 激活(900300004)、自动检测(900300002)、
+     * 提醒(900300009) 三条 DataSync 配置命令，src=hw.health.ppgjsmodule → dst=hw.watch.health.arrhythmia
+     * （照抄 GB HuaweiDataSyncArrhythmia，2025 新贡献）。开关会排队到同步线程，在能力清单上传
+     * 之后执行——手环得先知道手机端支持该功能才接受激活。
+     */
+    public boolean setArrhythmiaEnabled(boolean on) {
+        if (phase != PHASE_READY) return false;
+        arrhythmiaOn = on;
+        arrhythmiaWanted = true;
+        arrhythmiaSent = false;
+        arrhythmiaTries = 0;
+        kick.offer(Boolean.TRUE);
+        Probe.post("hwarhy", "switch | queued " + (on ? "on" : "off"));
+        return true;
+    }
+
+    /**
      * Force the capability list (arrhythmia / pwvdetection / ecganalysis / emotion) to be
      * uploaded again even if the band has a cached copy. Runs on the sync worker so the
      * 0x28 file-upload handshake never blocks the caller.
@@ -386,6 +416,55 @@ public final class BandSession {
             Probe.post("hwstress", "switch fail | " + t.getClass().getSimpleName());
             return false;
         }
+    }
+
+    /* ── 脉搏波心律失常分析开关（DataSync 0x37/0x01 配置命令） ────────────────── */
+
+    /**
+     * GB HuaweiDataSyncArrhythmia 的移植：src=hw.health.ppgjsmodule → dst=hw.watch.health.arrhythmia，
+     *   激活/停用        configId 900300004  action 1  TLV{01: bool}
+     *   自动检测          configId 900300002  action 1  TLV{01: bool}
+     *   异常提醒          configId 900300009  action 1  TLV{01: bool}
+     * 三条一起发；这些配置命令手环通常不回包（跟情绪开关一样按 no-reply 容忍处理）。
+     * 返回 true 仅代表三条都写出去了。
+     */
+    private boolean sendArrhythmiaConfigs(RequestRunner rr, boolean on) {
+        int[] ids = {900300004, 900300002, 900300009};
+        String[] names = {"activate", "automatic", "alert"};
+        boolean allOk = true;
+        for (int i = 0; i < ids.length; i++) {
+            try {
+                HuaweiDataSyncCommon.ConfigData cd = new HuaweiDataSyncCommon.ConfigData();
+                cd.configId = ids[i];
+                cd.configAction = 1;
+                cd.configData = new HuaweiTLV().put(0x01, on).serialize();
+                java.util.List<HuaweiDataSyncCommon.ConfigData> list = new java.util.ArrayList<>();
+                list.add(cd);
+                HuaweiDataSyncCommon.ConfigCommandData d = new HuaweiDataSyncCommon.ConfigCommandData();
+                d.setConfigDataList(list);
+                HuaweiPacket req = new DataSync.ConfigCommand.Request(rr.params(),
+                        "hw.health.ppgjsmodule", "hw.watch.health.arrhythmia", d);
+                req.complete = true;
+                try {
+                    rr.call(req, 3000L, "arrhythmia " + names[i]);
+                    Probe.post("hwarhy", names[i] + " | ok");
+                } catch (InterruptedException ie) {
+                    throw ie;
+                } catch (RequestRunner.TimeoutException te) {
+                    Probe.post("hwarhy", names[i] + " | sent, no reply");
+                } catch (Throwable t) {
+                    Probe.post("hwarhy", names[i] + " fail | " + t.getClass().getSimpleName());
+                    allOk = false;
+                }
+            } catch (InterruptedException ie) {
+                throw ie;
+            } catch (Throwable t) {
+                Probe.post("hwarhy", names[i] + " build fail | " + t.getClass().getSimpleName());
+                allOk = false;
+            }
+        }
+        Probe.post("hwarhy", "switch | " + (on ? "on" : "off") + " done ok=" + allOk);
+        return allOk;
     }
 
     /* ── 心跳直播：逐拍 RRI 流（service 0x19） ─────────────────────────────── */
@@ -775,6 +854,7 @@ public final class BandSession {
     private void syncLoop(RequestRunner rr, int myGen) throws InterruptedException {
         kick.clear();
         profileDirty = true; autoStressSent = false; featDone = false; featTries = 0; wxSentAt = 0; lastMusicSig = "";
+        arrhythmiaSent = false; arrhythmiaTries = 0;
         final Set<Integer> dictSkip = Collections.synchronizedSet(new HashSet<>());
         while (myGen == gen && phase == PHASE_READY) {
             /* ⓪ 心跳直播（0x19 逐拍流）：她 / MCP 要了一次就这里跑。
@@ -833,6 +913,24 @@ public final class BandSession {
                 featWanted = false; featTries++;
                 featDone = new FeatureUpload(rr).run("CN");
                 if (myGen != gen) return;
+            }
+
+            /* ③b 脉搏波心律失常分析开关：必须在能力清单之后发（手环要先知道手机支持）。
+               手环不支持该能力位就明确不发票，探针记一句，别的不动。 */
+            if (arrhythmiaWanted && featTries == 0 && !featDone && featTries < 4) {
+                // 用户开了心律失常但没开能力清单：先补一次清单上传，下一轮再发开关。
+                featWanted = true;
+            }
+            if (arrhythmiaWanted && featTries > 0 && !arrhythmiaSent && arrhythmiaTries < 3) {
+                arrhythmiaWanted = false; arrhythmiaTries++;
+                if (!bandSupportsArrhythmia()) {
+                    Probe.post("hwarhy", "skip | band expand capability bit 113/168/255 not set");
+                    arrhythmiaSent = true;          // 本轮不再重试；UI 可见不支持
+                } else {
+                    arrhythmiaSent = sendArrhythmiaConfigs(rr, arrhythmiaOn);
+                    if (myGen != gen) return;
+                    if (!arrhythmiaSent) arrhythmiaWanted = true;   // 下一轮重试（最多 3 次）
+                }
             }
 
             /* ④ weather */
