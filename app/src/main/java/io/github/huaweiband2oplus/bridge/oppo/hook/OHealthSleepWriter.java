@@ -440,8 +440,19 @@ final class OHealthSleepWriter {
         if (!breathRatePresent(api, account, device, night)) {
             writeBreathRate(api, account, device, breathRecords);
         }
+        // Sleep apnea: the band's nightly respiratory disturbance index (RDI). OPPO's own
+        // sleep index may carry apnea-ish fields; the derived writer probes them and writes
+        // the value wherever the host model supports it.
+        Integer apneaRdi = null;
+        List<HealthRecord> apneaRecords = window(context, account, queued, "sleep_apnea", start, end);
+        for (HealthRecord record : apneaRecords) {
+            if (record.value != null) {
+                int v = record.value.intValue();
+                if (v >= 0 && v <= 100) apneaRdi = v;
+            }
+        }
         if (derived != null) {
-            derived.write(api, account, device, night, heart, spo2, breath, writeHrStat);
+            derived.write(api, account, device, night, heart, spo2, breath, writeHrStat, apneaRdi);
         }
     }
 
