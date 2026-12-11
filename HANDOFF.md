@@ -1,9 +1,9 @@
 # O2O 项目交接说明（HANDOFF）
 
 > **阅读对象**：接手本仓库开发 / 维护的工程师（或下一次接手的 AI）。
-> **文档目的**：不依赖口述、不翻聊天记录，读完本文即可知道「这个项目是什么、为什么存在、怎么跑起来、代码在哪、已经做到哪一步、下一步该干什么」。
-> **版本基线**：`v1.3.2` / `versionCode 14`（2026-12-11：设备空间卡片防消失全路径 hook + 内置手环原图 + 脉搏波心律失常分析开关）；`v1.3.1` / `versionCode 13` / 功能代码提交 `a6516c2`，交接文档与 Release 发布流程提交 `b06e13b` / 2026-12-10。
-> **正式版下载**：[GitHub Releases · v1.3.2](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.2)（页面可直接下载 APK 与 SHA256 / MD5 校验和）。
+> **文档目的**：不依赖口述、不翻聊天记录，读完本文即可知道「这个项目是什么、为什么存在、怎么跑起来、代码在哪、已经做到哪一步、下一步该干什么」，以及**哪些路已经走过并被证明是死路（§5.5，务必先读）**。
+> **版本基线**：`v1.3.2` / `versionCode 14`（2026-12-11：设备空间卡片三层防消失 + 心律失常激活开关 + 睡眠呼吸暂停筛查 + RDI 同步 + 内置手环原图 + 永久 latest 下载直链）。
+> **正式版下载**：永久最新版 `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`（固定名资产，每次发新版自动指向最新，镜像 `https://gh-proxy.com/https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`）；固定版本页 [Releases · v1.3.2](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.2)。
 > **配套文档**：面向使用者的安装与功能说明见 [`README.md`](README.md)；本文面向开发者，两篇内容不重复。
 > **开源协议**：AGPL-3.0-or-later，第三方来源见 `NOTICE.md`。本项目由 AI 辅助开发，非华为 / OPPO 官方产品，未获任何厂商授权。
 
@@ -18,7 +18,7 @@
 | **怎么实现（三句话）** | ① `bandcore` 实现华为私有 BLE 协议 + HiChain 认证，独占连接手环；② App 内前台服务 `BandSyncService` 把数据落到本地队列 `HealthQueueProvider`；③ LSPosed 在 `com.heytap.health` 等宿主进程注入 hook，把队列写入 OPPO 健康的数据库 / 设备卡 / 天气 / 通知通道。 |
 | **最关键的前提** | **BLE 单连接**：华为运动健康与 O2O 不能同时占有手环。部署时必须**卸载或停用华为运动健康**；系统蓝牙设置里看不到手环是正常的（走私有通道 `FE86/FE01/FE02`，不经过系统配对）。 |
 | **现在达成什么** | 华为手环 9（KIM-B19/B29）真机已验证：建链、步数 / 心率 / 血氧 / 压力 / 睡眠 / 运动写入 OPPO 健康，通知、音乐、天气、闹钟镜像、找手机、持久连接、固定签名覆盖升级。其余型号为协议兼容扩展，**尚未逐台真机确认**。详见 §5。 |
-| **接手第一天** | 读 §1–§3 → `bash ./selftest.sh`（298 项离线自测）→ 看 §6 坑位表 → 按 §7.4 抓一次日志 → 再动代码。**不要先改 `oppo/protocol/`、`oppo/voice/`、`oppo/service/` 里的类，它们是死代码**（见 §3.4）。 |
+| **接手第一天** | 读 §1–§3 → **§5.5 弯路记录（防止重走已证实的死路，必读）** → `bash ./selftest.sh`（298 项离线自测）→ 看 §6 坑位表 → 按 §7.4 抓一次日志 → 再动代码。**不要先改 `oppo/protocol/`、`oppo/voice/`、`oppo/service/` 里的类，它们是死代码**（见 §3.4）。 |
 
 ---
 
@@ -175,6 +175,8 @@ O2O 选择了更激进但更干净的路线：**自己当那个「华为运动�
 | 闹钟实时映射 | `AlarmBridge.java`（`ACTION_NEXT_ALARM_CLOCK_CHANGED`）、`bandcore/.../packets/Alarms.java` |
 | 通知推送 | `BridgeNotificationListener.java`、`oppo/notify/NotificationRelay.java`、`bandcore/.../packets/Notifications.java` |
 | 压力 / 脉搏波 / 健康开关 | `BandSession#enableHealthFeatures()`、`DeviceInit#enableMonitoring()`、`FeatureUpload.java`、`packets/Stress.java`、`packets/FitnessData.java` |
+| 心律失常 / 睡眠呼吸暂停开关 | `BandSession#setArrhythmiaEnabled()` / `#setSleepApneaEnabled()`（开关排队 → 同步循环 ③b/③c 块在能力清单之后发）→ `sendArrhythmiaConfigs()` / `sendApneaConfigs()`（DataSync 配置命令，见 §3.4 模板）；硬件能力位读数 `#bandSupportsArrhythmia()`（113/168/255）/ `#bandSupportsSleepApnea()`（107） |
+| 睡眠呼吸暂停数据链 | TruSleep 文件 → `TruSleepSync#nightJson()`（`rdi`/`snore` 字段）→ `HealthBridge#syncSleep()`（入队 `sleep_apnea`）→ `OHealthSleepWriter#writeDerived()`（取队列记录）→ `OHealthSleepDerivedWriter#discoverApneaSetters()`（运行时扫描 OPPO SleepIndex 的呼吸暂停字段，有则写，日志 `OHEALTH_APNEA_WRITTEN`）；字典类 500002 走 `BandSession` 的 `apnea` DictStore |
 | UI / 主题 / 弹窗 / 导航 | `MainActivity.java`（约 86KB 单类）、`res/layout/activity_main.xml`、`res/values/themes.xml` + `values-night/`、`res/drawable/dialog_bg.xml` |
 | 日志与诊断 | `SyncLog.java`、`Probe.java`（协议日志 sink）、`ModuleStatusProvider.java`、`RootEnhancer.java` |
 | 偏好持久化 | `BridgePrefs.java`（主题、顶栏色、日志保留、健康开关、绑定 ID）、`bandbridge_link` SharedPreferences（配对地址） |
@@ -192,6 +194,28 @@ O2O 选择了更激进但更干净的路线：**自己当那个「华为运动�
 | 找手机 | `0x0b` | 手环发起 start/stop，手机侧响铃 + 震动 |
 | 电池 | `0x01 / 0x27` | 双向电量 |
 | 音乐 | `0x25` | 歌名 / 播放态，手环按键反控 |
+
+### 3.4b DataSync 配置命令模板（开关类功能的通用模式，1.3.2 攻克）
+
+手环端「功能性开关」（心律失常、呼吸暂停、情绪等）不走普通 FitnessData 命令，而是走 **DataSync 0x37/0x01 ConfigCommand**：
+
+```
+TLV{ 01: srcPackage, 02: dstPackage, 83[ 84{ 05: configId(int), 06: configAction(1=设置/2=查询), 07: configData(TLV{01: bool}) } ] }
+```
+
+已验证 / 已移植的 src→dst 与 configId（全部照抄 Gadgetbridge `service/devices/huawei/datasync/`，2025 年新贡献 `HuaweiDataSyncArrhythmia` / `HuaweiDataSyncSleepApnea` / `HuaweiDataSyncEmotion` / `HuaweiDataSyncFeatureManager`）：
+
+| 功能 | src → dst | configId | 备注 |
+|---|---|---|---|
+| 心律失常·激活 | `hw.health.ppgjsmodule` → `hw.watch.health.arrhythmia` | 900300004 | `measure` 单次测量是 900300003 |
+| 心律失常·自动检测 | 同上 | 900300002 | 静止状态约 10 分钟测一次 |
+| 心律失常·异常提醒 | 同上 | 900300009 | |
+| 睡眠呼吸暂停·筛查 | `hw.health.apneajsmodule` → `hw.watch.health.osa` | 900300007 | |
+| 睡眠呼吸暂停·呼吸监测 | 同上 | 900300008 | |
+| 情绪开关 | `hw.health.emotion` → `hw.watch.health.emotion` | 900500028 | 1.1.x 已有（`DeviceInit#enableEmotion`） |
+| 能力清单 | `hw.unitedevice.configManager` → `featureManager` | 900100007 | 0x28 文件上传 + action1 通知（`FeatureUpload`） |
+
+**关键教训**：光传能力清单（feature_CN_device.txt）**不会**开启这些功能——清单只让手环「知道手机支持」，激活还需要上面这组开关命令（华为运动健康在 App 内点「激活」时发的就是它们）。手环一般不回包，按 no-reply 容忍处理即可。新开关功能的实现样板见 `BandSession#sendArrhythmiaConfigs()`。
 
 ### 3.5 数据存储
 
@@ -271,10 +295,13 @@ storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android'
 
 | 渠道 | 地址 / 方式 |
 |---|---|
-| **GitHub Release（推荐）** | `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.1` → 下载 `O2O-v1.3.1-release.apk` |
-| CI 工件 | Actions → 对应 run → `o2o-1.3.1-release` |
-| nightly.link（免登录） | `https://nightly.link/lynnhou/HuaweiBandOPlusBridge/workflows/build/master/o2o-1.3.1-release.zip`（下载可能较慢，需断点续传 `curl -C -`） |
+| **永久最新版直链（推荐给所有用户）** | `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk` —— 固定名资产，发新版自动指向最新；镜像 `https://gh-proxy.com/…`（同路径前缀替换） |
+| GitHub Release（固定版本） | `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.2` → 下载 `O2O-v1.3.2-release.apk` + `SHA256SUMS.txt` / `MD5SUMS.txt` |
+| CI 工件 | Actions → 对应 run → `o2o-1.3.2-release` |
+| nightly.link（免登录） | `https://nightly.link/lynnhou/HuaweiBandOPlusBridge/workflows/build/master/o2o-1.3.2-release.zip` |
 | 本地归档 | `work/target/release/`（已被 `.gitignore` 忽略，**APK 不入库**） |
+
+> **latest 直链机制**：`release.yml` 的 Stage 步骤把 APK 同时复制为 `O2O-latest-release.apk` 上传；GitHub 的 `/releases/latest/download/<固定名>` 语义保证该 URL 永远指向最新非 prerelease 的同名资产。发新版**不需要**改这个链接。
 
 v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节、MD5 `6e11691f562378067a76bee8c3199d9e`、SHA-256 `537424832a83e1740df79d4d172ab7a3dac978eb4f92622e09ed458a23ca9c23`、v2 证书 `fe9078f2…`；Release workflow run `48501926395` 全绿，tag `v1.3.1` 指向 `b06e13b`，非 draft / 非 prerelease。
 
@@ -303,7 +330,10 @@ v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节�
 | 手机闹钟实时广播 | 1.2.0 | ColorOS 上 `ACTION_NEXT_ALARM_CLOCK_CHANGED` 实际触发与 1 号槽写入 |
 | 压力 / 脉搏波能力清单下发 | 1.2.0 | 手环端是否出现对应入口 |
 | 严格 24 + 8 天气包 | 1.2.0 | 手环「未来几天」页面是否显示完整 |
-| 设备空间卡片 | 1.2.0 | `com.heytap.mydevices` 刷新后是否稳定出现 |
+| **设备空间卡片三层防御** | 1.3.2 | 打开 OPPO 健康后返回设备空间，卡片是否保持（拦截按 deviceId 的移除 + 拦截具体观察者 `onDeviceRemoved` 通知 + 10 秒兜底重发 `onDeviceAdd` 复活） |
+| **设备空间手环原图** | 1.3.2 | 卡片图标是否显示华为手环外形（经 MyDevices 自身 FileProvider + `DeviceIconConverter` hook） |
+| **心律失常激活开关** | 1.3.2 | 手环端「脉搏波心律失常分析」能否测量（900300004/002/009 三条下发后） |
+| **睡眠呼吸暂停筛查** | 1.3.2 | 开关 900300007/008 下发后，隔夜 TruSleep 文件的 `rdi`/`snore` 是否有值；`OHEALTH_APNEA_WRITTEN` 日志（OPPO 睡眠索引是否有呼吸暂停字段） |
 | 手表目录扩展 | 1.2.0 | WATCH GT / FIT / Ultimate 各系列代号识别与专属图 |
 | 暗色 / 亮色、8 种顶栏底色 | 1.3.0 | 各 ColorOS 版本配色与状态栏对比度 |
 | ColorOS 圆角弹窗、应用内夜间模式 | 1.3.1 | 切换显示模式确认**不再弹系统权限页**；弹窗观感 |
@@ -324,7 +354,61 @@ v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节�
 | 1.1.0 | 10 | 0x08 闹钟协议、WatchLink 可迁移能力、真实压力开关、Open-Meteo、液态玻璃导航、Band 9–11 |
 | 1.2.0 | 11 | 闹钟实时映射、健康检测能力、24/8 天气、设备空间、时间线日志、顶栏折叠、手势切页、手表支持 |
 | 1.3.0 | 12 | 设置页、暗色/亮色、8 种顶栏色、日志保留、二级页、GitHub 超链接、打赏、流水导航 |
-| **1.3.1** | **13** | 顶栏色块恒填满、纯应用内夜间模式、ColorOS 圆角弹窗、首页宽度对齐、打赏文案与微信直达尝试 |
+| 1.3.1 | 13 | 顶栏色块恒填满、纯应用内夜间模式、ColorOS 圆角弹窗、首页宽度对齐、打赏文案与微信直达尝试、日志页 NPE 修复 |
+| **1.3.2** | **14** | 设备空间卡片三层防消失（含按 deviceId 移除拦截 + 具体观察者 `onDeviceRemoved` 拦截 + `onDeviceAdd` 复活）；内置手环原图经 MyDevices FileProvider；**脉搏波心律失常激活 / 自动检测 / 提醒开关**（900300004/002/009）；**睡眠呼吸暂停筛查开关**（900300007/008）+ RDI / 打鼾频率同步 + OPPO 睡眠索引写入尝试；诊断页硬件能力位读数；Release 永久 latest 下载直链 |
+
+### 5.5 弯路记录（已证实的死路，接手必读——别再走一遍）
+
+> 这一节是本项目最有价值的沉淀：以下每一条都实际走过、付出过完整的构建-实测-失败周期。**先读这里再动手，能省掉数天**。
+
+**D1. 「华为运动健康双模式」架构 —— 彻底放弃，别复活**
+
+曾按「检测华为运动健康是否安装，提供 hook 数据的兼容模式」实现过完整双模式（`HuaweiHealthDataHook`、模式选择器、连接分流），构建通过、真机否决：**华为运动健康模式下没有 BLE 连接**，通知推送 / 音乐控制 / 闹钟下发 / 天气全部无源可用，只剩「抄健康数据库」一种价值，而独占直连模式已经全覆盖该价值且更省电。相关代码已全部删除（详见提交历史 fix/device-card-and-notify-dismiss 分支）。**结论：BLE 单连接是物理层约束，任何「共存 / 双宿主」设计都必然折在这里。**
+
+**D2. 闹钟双向关闭（表端止闹反控手机）—— 协议上不可达，别等**
+
+WatchLink 的闹钟双向同步依赖华为运动健康的原生闹钟通道；O2O 独占直连模式下，表端止闹 / 延后事件**没有公开协议命令**可达手机侧。当前方案：手机侧关闹钟 → `BandSession#clearAlarms()` 清空手环槽位停止响铃（已实现）；表端按键止闹**不支持**，README 已如实声明。别再为它做轮询兜底之类的假实现。
+
+**D3. 设备空间卡片：ContentProvider 路线在 ColorOS 17 不被查询**
+
+最早给 `com.heytap.mydevices` 做 exported ContentProvider（`DeviceCardProvider`）+ intent-filter 刷新广播，结论：**ColorOS 17 的设备空间根本不主动 query 第三方设备卡 Provider**（启动时缓存空列表）。正确路线是 WatchLink 验证过的：LSPosed 注入设备空间进程直接 hook 内部类（`DeviceAppConfigManager` / `ConfigurationManager` / `AppAgentManager` / provider query 类）。`DeviceCardProvider` 保留的用处只剩：App↔hook 之间的快照/图标字节通道（`bandDisplay` call）。
+
+**D4. 设备空间卡片消失：两轮不彻底的修复（1.3.1 → 1.3.2 初版 → 1.3.2 终版）**
+
+真机现象：打开 OPPO 健康 → 返回设备空间 → 卡片消失。三次根因层层递进，最终形态是**三层防御**（`MyDevicesSpaceHook`）：
+
+1. 1.3.1 根因一：`capturedConfigManager` 字段声明了却**从未赋值**——配置表 map 注入一直是死代码；且缺少 `isSupport()` / `getDeviceApp()` / `getOrParseCardXmlConfig()` / `queryAppConfig()` 四个查询路径 hook，OPPO 健康触发的重查直接把虚拟设备丢掉。
+2. 1.3.2 初版仍失败，根因二：移除调用有两类 key——按**包名**的（已拦）与按**设备 id** 的（没拦）；OPPO 健康启动触发的移除走的是设备 id。→ 修复：`isOurKey()` 包名 / 设备 id 双匹配拦截。
+3. 根因三：周期性兜底重注入只发 `onDeviceUpdated`——**已移除的设备靠 Updated 无法复活**，复活必须重发 `onDeviceAdd`。→ 修复：hook 具体观察者实现类的 `onDeviceRemoved`，通知被掐断 + `observerAddedDevice` 复位，10 秒轮询自动走 `onDeviceAdd` 分支复活。
+
+**教训：对宿主内部行为做假设（“拦截了移除调用就够”“Updated 等于存在”）都不算数，必须把「通知层」也拦住，并保留「能复活」的兜底。**
+
+**D5. 心律失常只传能力清单不够 —— 清单 ≠ 开关**
+
+1.3.1 传了含 `com.huawei.watch.health.arrhythmia` 的 feature_CN_device.txt，手环端始终「未开启」。结论（来自 GB `HuaweiDataSyncArrhythmia`）：**清单只是告知支持，激活还需要 900300004/002/009 三条 DataSync 配置命令**（见 §3.4b 模板）。同理睡眠呼吸暂停是 900300007/008。这类「功能性开关」今后新加，直接抄 `sendArrhythmiaConfigs()` 样板。
+
+**D6. 设备卡图标的三次迭代**
+
+① 私有文件 `content://` URI——依赖异步拷贝、跨进程权限竞态，OPPO 健康常显示自家默认图；② `android.resource://` 指向**本包** drawable——设备空间进程不可加载他包资源；③ 终版：App 把内置 PNG 经 `bandDisplay` call（`needIcon`）递给设备空间进程内 hook，写进 MyDevices **自己的 cache 目录**（`device_image/`），URI 用它的 FileProvider（`content://com.oplus.mydevices.fileprovider/deviceIcon/…`），`DeviceIconConverter` 三个方法 hook 兜底。**结论：跨进程图标一律「送字节过去、用宿主自己的 FileProvider 提供」，别再试本包资源 URI。**
+
+**D7. 资料检索的弯路（工具侧）**
+
+- Codeberg（Gadgetbridge 主仓）对抓取反爬（返回垃圾内容），**别用 webfetch 直抓**；
+- GitHub code search 对已归档仓库（Gadgetbridge 2026-02 归档）返回 0 结果，**别依赖**；
+- 有效路径：GitHub 搜索**活跃 fork**（如 `Kuberwastaken/Huawhoop` 内含 GB 全量镜像 `gadgetbridge-src/`、`dzulfikar08/joyofit` 的协议文档、`miitang16-dot/huawei-band-bridge`——后者正是本项目 bandcore 的源头）；华为官方支持文档（consumer.huawei.com）可确认功能是否存在但不含协议。
+- GB 的 `HuaweiState.supportsXxx` ↔ 扩展能力位对照（113/168/255 心律失常、107 呼吸暂停、83 DataSync 配置命令、143 字典睡眠、206 情绪）是判断「硬件是否支持」的权威索引，`bandcore/.../data/DeviceInit#expandBit()` 已有实现。
+
+**D8. 本机环境限制（工作流约束）**
+
+开发机（Windows 云电脑）**没有 JDK / Android SDK / git**：构建、签名校验、发版全部只能走 GitHub Actions（`build.yml` + `release.yml`）；本地自查手段是土办法——括号/圆括号平衡计数、XML 解析、CI 断言 grep 预演、新符号引用核对。两次编译失败（`throws InterruptedException` 声明遗漏、`cardCfgCtor` 变量笔误）都是 CI 抓出来的，说明**这类机械自查要每轮都做**。git 操作全部经 GitHub REST API（Contents API 逐文件 PUT，需带每个文件的 blob sha）。
+
+**D9. 左右滑动翻页被取消**
+
+1.2.0 做过手势左右滑动切页，用户明确否决（滑动与列表滚动冲突），1.3.x 已移除，仅保留底部导航点击切换。**别再加回来。**
+
+**D10. 微信运动绑定 —— 未解决**
+
+OPPO 健康侧「微信运动」绑定对第三方设备存在宿主校验（读取宿主缓存的绑定设备表），O2O 的注入未通过其校验（已尝试主进程 transport extras 注入，未果）。当前状态：明确不支持，README 已声明。若要重启，从 `OHealthDeviceHook` 微信运动查询路径入手，但预期收益低。
 
 ---
 
@@ -338,7 +422,11 @@ v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节�
 | 覆盖安装后要重新配对 | CI 每次随机 debug keystore | 已修复：固定 `app/o2o-debug.keystore`，debug/release 共用；**别删别换** |
 | OPPO 健康显示 `Kimi-B29FB` / `miband11_18` | 早期小米方案遗留的设备名与绑定 ID | 已改中文名 + `o2o_hw_` 中性前缀并兼容 legacy；`BridgePrefs` 保证 ID 稳定 |
 | 设备空间没有手环卡 | `DeviceCardProvider.spaceYielded()` 过早让位 + 设备空间进程没被刷新 | 1.2.0 已加「仅 2 分钟内真实 SDK 卡才让位」与 `EntryPoint` 独立 `nudgeDeviceCards()` 分支 |
-| 手环 7 天天气为空 | 包格式不满足固件硬约束 | exactly 24 hourly + 8 daily；daily 时间戳 `obsSec + 24h*i`；日出日落越界发 0。见 `bandcore/.../data/WeatherSync.java` |
+| 设备空间没有手环卡 / 打开 OPPO 健康后卡片消失 | 1.3.2 前多层不彻底：①ContentProvider 不被 ColorOS 17 查询（D3）②hook 覆盖不全（D4 根因一）③按设备 id 的移除没拦（D4 根因二）④`onDeviceUpdated` 不能复活已移除设备（D4 根因三） | 现为三层防御：`MyDevicesSpaceHook` 拦截两类 key 的移除调用 + 拦具体观察者 `onDeviceRemoved` + 10s 兜底重发 `onDeviceAdd`；若再现，抓 LSPosed 日志里 `MYDEVICES_*` 行定位是哪条路径 |
+| 设备空间卡片图标显示灰色默认手环 | 本包 `android.resource://` URI 跨进程不可加载（D6） | 图标字节经 `bandDisplay(needIcon)` 送进设备空间进程，写入其 cache `device_image/`，URI 用 MyDevices 自己的 FileProvider；`DeviceIconConverter` 三个方法 hook 兜底 |
+| 手环端「脉搏波心律失常分析」一直未开启 | 只传能力清单不够，激活还需 DataSync 开关命令（D5） | 三条 900300004/002/009 已随连接下发；若诊断页显示「硬件未报告能力」则是扩展能力位 113/168/255 未置位——该型号不支持，不是 bug |
+| CI 编译失败但本地看着没问题 | 本机无 JDK 无法预编译；常见两类：受检异常未声明（`rr.call` 抛 `Exception`，包一层要 `throws InterruptedException` 或 catch 掉）；变量名笔误（声明 `cardCtor` 用成 `cardCfgCtor`） | 每轮改完先做机械自查（括号计数 / 新符号引用核对）；CI 的 `::error::` 注解会直接给出文件:行号 |
+| 手环端天气 / 7 天为空 | 包格式硬约束 | exactly 24 hourly + 8 daily；daily 时间戳 `obsSec + 24h*i`；日出日落越界发 0。见 `bandcore/.../data/WeatherSync.java` |
 | 调显示模式弹出「模式访问权限」系统页 | `AppCompatDelegate.setDefaultNightMode()` 在 API 31+ 会写 `UiModeManager#setApplicationNightMode`，被 ColorOS 拦成系统页 | 1.3.1 起**只用 `getDelegate().setLocalNightMode()`**（`MainActivity`），`BridgeApplication` 里不得再出现 `setDefaultNightMode`（CI 有断言） |
 | 弹窗是默认矩形 | 系统 `AlertDialog` 默认样式 | 1.3.1 通过 `AppTheme` 的 `alertDialogTheme` → `ColorOSDialog` 统一继承圆角卡片；新增弹窗不要再直接 `new AlertDialog.Builder(context, 系统主题)` |
 | 顶栏上滑后两侧露白 | 折叠动画给 `header_view` 加左右 margin | 1.3.1 已移除 margin 收窄，色块恒 `match_parent`；**别再把收窄效果加回来** |
@@ -404,24 +492,25 @@ v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节�
 
 - [ ] `git status` 干净；`build.yml` 与 `release.yml` 最近一次运行全绿。
 - [ ] `bash ./selftest.sh` 298 项通过；`build.yml` 全绿。
-- [ ] `app/build.gradle` / `module.prop` / `strings.xml` / `build.yml` / `README.md` / `HANDOFF.md` 版本号一致。
-- [ ] GitHub Release `v1.3.1` 存在，`O2O-v1.3.1-release.apk` 可直接下载，校验和附件齐全。
+- [ ] `app/build.gradle` / `module.prop` / `strings.xml` / `build.yml` / `README.md` / `HANDOFF.md` 版本号一致（v1.3.2 / versionCode 14 / `o2o-1.3.2-release`）。
+- [ ] GitHub Release `v1.3.2` 存在，4 个附件齐全（`O2O-v1.3.2-release.apk` + `O2O-latest-release.apk` + `SHA256SUMS.txt` + `MD5SUMS.txt`）；**latest 直链**实测可下载且与版本资产同哈希。
 - [ ] 新旧 APK v2 证书 SHA-256 一致（`fe9078f2…`）。
-- [ ] 真机复验 §5.2 清单，并把结果回填到 README 与本文。
-- [ ] 新接手人已读 §1、§3.2（死代码警告）、§6（坑位表）。
+- [ ] 真机复验 §5.2 清单（重点：1.3.2 的设备空间卡片 / 手环原图 / 心律失常 / 呼吸暂停 RDI 四项），并把结果回填到 README 与本文。
+- [ ] 新接手人已读 §1、§3.2（死代码警告）、**§5.5（弯路记录）**、§6（坑位表）。
 
 ---
 
 ## 9. 参考与致谢
 
-- 协议层移植自 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) / `huawei-band-bridge`。
+- 协议层移植自 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge)（2026-02 已归档，只读镜像见 `Kuberwastaken/Huawhoop` 的 `gadgetbridge-src/`，含 2025 年新贡献的 `service/devices/huawei/datasync/` 全家：`HuaweiDataSyncArrhythmia` / `HuaweiDataSyncSleepApnea` / `HuaweiDataSyncEmotion` / `HuaweiDataSyncFeatureManager`）与 `miitang16-dot/huawei-band-bridge`（bandcore 的直接源头）。
+- 协议行为注记参考 `dzulfikar08/joyofit` 的 `protocol/README.md`（华为手表协议逆向的详尽笔记，含扩展能力位对照）。
 - OPPO 写入层参考 [Miband-OPlusBridge-fly](https://github.com/zhushao233/Miband-OPlusBridge-fly)。
-- 参考实现研究：[WatchLink](https://github.com/maimaiguanfan/WatchLink)、[MiaM1ku/Miband-OPlusBridge](https://github.com/MiaM1ku/Miband-OPlusBridge)、H2O 分支、joyofit 的 HuaweiWeather / StressSwitch / HealthSensors。
+- 设备空间 hook 参考 [WatchLink](https://github.com/maimaiguanfan/WatchLink)（`MyDevicesBridge` 是设备空间注入的验证过样板）；另参考 [MiaM1ku/Miband-OPlusBridge](https://github.com/MiaM1ku/Miband-OPlusBridge)、H2O 分支、joyofit 的 HuaweiWeather / StressSwitch / HealthSensors。
 - 完整来源与版权声明见 `NOTICE.md`；协议 AGPL-3.0-or-later（`LICENSE`）。
 - 与华为、OPPO 无关，非官方项目；健康数据不作医疗诊断依据。
 
 ---
 
-> **一句话交接**：这是一个「自己实现华为手环 BLE 协议、再用 LSPosed 把数据灌进 OPPO 健康」的项目；核心只在 `bandcore` + `app/bridge` 根包 + `app/oppo/hook` + `app/oppo/integration` 四处，其它 `oppo/protocol|voice|service` 多为历史遗留；出包靠 GitHub Actions，签名密钥必须保持不动，发版靠 `release.yml` 推 Release。
+> **一句话交接**：这是一个「自己实现华为手环 BLE 协议、再用 LSPosed 把数据灌进 OPPO 健康」的项目；核心只在 `bandcore` + `app/bridge` 根包 + `app/oppo/hook` + `app/oppo/integration` 四处，其它 `oppo/protocol|voice|service` 多为历史遗留；出包靠 GitHub Actions（本机无 JDK），签名密钥必须保持不动，发版靠 `release.yml` 推 Release（永久 latest 直链自动更新）；**动手前先读 §5.5 弯路记录——十条死路，每一条都付过完整成本。**
 
 > AI生成
