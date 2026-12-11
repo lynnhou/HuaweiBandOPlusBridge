@@ -351,6 +351,24 @@ public final class BandSyncService extends Service {
         scheduleWeather(WEATHER_PERIOD_MS);
     };
 
+    /** 华为运动健康模式：定期从华为运动健康的数据层读取数据并同步到 OPPO 健康。
+     *  数据由 LSPosed hook 在华为运动健康进程中拦截，通过 HealthQueueProvider 写入我们的 outbox。 */
+    private void scheduleHuaweiHealthSync() {
+        if (hintHandler == null) return;
+        hintHandler.postDelayed(huaweiHealthTick, 10_000L);
+    }
+
+    private final Runnable huaweiHealthTick = () -> {
+        if (!running) return;
+        // 在华为运动健康模式下，数据由 hook 进程拦截并写入 outbox。
+        // 这里只负责触发 HealthBridge 同步到 OPPO 健康。
+        try {
+            HealthBridge.sync(this, null);
+        } catch (Throwable ignored) { }
+        SyncLog.append(this, "huawei-health", "华为运动健康模式 · 数据同步检查");
+        if (hintHandler != null) hintHandler.postDelayed(this, 30_000L);
+    };
+
     private final Runnable scanHintTick = () -> {
         if (running && session != null && !session.isReady()
                 && System.currentTimeMillis() - scanStartAt >= SCAN_HINT_MS) {
@@ -387,6 +405,20 @@ public final class BandSyncService extends Service {
             return START_NOT_STICKY;
         }
         if (session != null) return START_STICKY;
+
+        // ── 华为运动健康模式：不启动自己的 BLE，从华为运动健康读取数据 ──
+        int mode = BridgePrefs.effectiveMode(this);
+        if (mode == BridgePrefs.MODE_HUAWEI_HEALTH) {
+            running = true;
+            startForeground(NOTIFICATION_ID, notification("华为运动健康模式 · 读取数据同步到 OPPO 健康"));
+            SyncLog.append(this, "service", "华为运动健康模式 · 不启动 BLE · 通过 hook 读取华为数据");
+            BridgePrefs.setStatus(this, "华为运动健康模式 · 等待数据同步");
+            // Start a lightweight data sync from Huawei Health's data layer
+            scheduleHuaweiHealthSync();
+            return START_STICKY;
+        }
+
+        // ── 直连模式：启动自己的 BLE 连接 ──
         running = true;
         seedBondedAddress();
         try {
