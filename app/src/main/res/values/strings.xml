@@ -298,6 +298,12 @@
     <string name="settings_hint">外观、本机日志、使用说明、关于与打赏都在这里；所有二级页面左上角都有返回按钮，也支持右滑与系统返回手势。</string>
 
     <!-- Settings rows -->
+    <string name="settings_connection_mode">连接模式</string>
+    <string name="mode_auto">自动检测</string>
+    <string name="mode_auto_huawei">自动检测（检测到华为运动健康）</string>
+    <string name="mode_auto_direct">自动检测（未检测到华为运动健康）</string>
+    <string name="mode_direct">直连模式（推荐，需卸载华为运动健康）</string>
+    <string name="mode_huawei_health">华为运动健康模式（利用华为运动健康连接手环，省电）</string>
     <string name="settings_theme">显示模式</string>
     <string name="settings_theme_desc">跟随系统 / 亮色 / 暗色 · 点此切换</string>
     <string name="settings_header_color">顶部底色</string>
