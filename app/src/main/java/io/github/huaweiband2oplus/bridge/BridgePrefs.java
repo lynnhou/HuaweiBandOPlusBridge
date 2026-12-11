@@ -220,6 +220,29 @@ public final class BridgePrefs {
         return prefs(context).getBoolean("arrhythmiaSwitch", true);
     }
 
+    /**
+     * 睡眠呼吸暂停筛查开关；连接就绪时在能力清单之后下发 900300007/900300008。
+     * 默认开：手环 9 的 TruSleep 4.0 睡眠呼吸暂停筛查本身是华为运动健康里的一次性开启项。
+     */
+    public static void setSleepApneaSwitch(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("sleepApneaSwitch", enabled).apply();
+    }
+    public static boolean sleepApneaSwitch(Context context) {
+        return prefs(context).getBoolean("sleepApneaSwitch", true);
+    }
+
+    /** 最近一晚的睡眠呼吸暂停指标（来自 TruSleep 文件的 rdi / 打鼾频率）。 */
+    public static void setSleepApnea(Context context, int rdi, int snore, long wakeMs) {
+        prefs(context).edit()
+                .putInt("apneaRdi", rdi)
+                .putInt("apneaSnore", snore)
+                .putLong("apneaAtMs", wakeMs)
+                .apply();
+    }
+    public static int sleepApneaRdi(Context context) { return prefs(context).getInt("apneaRdi", -1); }
+    public static int sleepApneaSnore(Context context) { return prefs(context).getInt("apneaSnore", -1); }
+    public static long sleepApneaAtMs(Context context) { return prefs(context).getLong("apneaAtMs", 0); }
+
     /** Master switch for the live phone-alarm mirror, shown as a ColorOS switch row. */
     public static void setAlarmMirror(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("alarmMirror", enabled).apply();
