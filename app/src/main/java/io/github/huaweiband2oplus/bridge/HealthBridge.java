@@ -243,6 +243,15 @@ public final class HealthBridge {
                 }
                 enqueue(store, deviceId, "sleep_interval", fall, wake,
                         wake - fall, "sleep", zoneId, true, null, stats);
+                // 睡眠呼吸暂停：rdi（呼吸紊乱指数）一晚一条，OPPO 侧由 sleep 写入器
+                // 尝试写入其睡眠索引的呼吸暂停字段；snore（打鼾频率）进诊断。
+                int rdi = night.optInt("rdi", -1);
+                if (rdi >= 0 && rdi <= 100) {
+                    enqueue(store, deviceId, "sleep_apnea", fall, wake,
+                            rdi, "sleep", zoneId, true, null, stats);
+                    BridgePrefs.setSleepApnea(context, rdi,
+                            night.optInt("snore", -1), wake);
+                }
             }
             try { SleepAutomation.onNights(context, nights); } catch (Throwable ignored) { }
         } catch (Throwable failure) {
