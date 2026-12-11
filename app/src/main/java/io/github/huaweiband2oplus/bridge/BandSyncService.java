@@ -366,7 +366,7 @@ public final class BandSyncService extends Service {
             HealthBridge.sync(this, null);
         } catch (Throwable ignored) { }
         SyncLog.append(this, "huawei-health", "华为运动健康模式 · 数据同步检查");
-        if (hintHandler != null) hintHandler.postDelayed(this, 30_000L);
+        if (hintHandler != null) hintHandler.postDelayed(huaweiHealthTick, 30_000L);
     };
 
     private final Runnable scanHintTick = () -> {
