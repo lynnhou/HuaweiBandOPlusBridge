@@ -684,13 +684,21 @@ public class MainActivity extends AppCompatActivity {
 
     private void setupButtons() {
         startButton.setOnClickListener(v -> {
+            if (startButton.getTag() != null && "loading".equals(startButton.getTag())) return; // debounce
             if (BandSyncService.isRunning()) {
+                startButton.setTag("loading");
+                startButton.setText("断开中…");
+                startButton.setEnabled(false);
                 stopService(new Intent(this, BandSyncService.class));
-                BridgePrefs.setEnabled(this, false);   // a deliberate stop must survive reboot
+                BridgePrefs.setEnabled(this, false);
                 BridgePrefs.setStatus(this, "已停止");
-                refresh();
+                startButton.postDelayed(this::refresh, 500);
             } else if (checkPermissions()) {
+                startButton.setTag("loading");
+                startButton.setText("连接中…");
+                startButton.setEnabled(false);
                 startBandService();
+                startButton.postDelayed(this::refresh, 500);
             }
         });
         headerBack.setOnClickListener(v -> goBack());
@@ -1284,6 +1292,10 @@ public class MainActivity extends AppCompatActivity {
     private void refresh() {
         boolean running = BandSyncService.isRunning();
         String error = BridgePrefs.error(this);
+
+        // Clear loading state on button
+        startButton.setTag(null);
+        startButton.setEnabled(true);
 
         // Exactly ONE status pill. "已停止" + "正常" side by side was contradictory.
         if (!running) {
