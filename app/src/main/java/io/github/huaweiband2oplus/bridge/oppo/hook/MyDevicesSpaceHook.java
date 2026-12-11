@@ -265,7 +265,7 @@ public final class MyDevicesSpaceHook {
             Constructor<?> cardCtor = cardCfgCls.getDeclaredConstructor(
                     String.class, long.class, int.class, int.class);
             cardCtor.setAccessible(true);
-            Object cardCfg = cardCfgCtor.newInstance(SELF_PKG, 1L, 0, 1);
+            Object cardCfg = cardCtor.newInstance(SELF_PKG, 1L, 0, 1);
 
             // Create DeviceAppConfig
             Constructor<?> appCfgCtor = appCfgCls.getDeclaredConstructor(
