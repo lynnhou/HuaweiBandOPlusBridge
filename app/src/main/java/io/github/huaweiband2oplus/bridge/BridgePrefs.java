@@ -91,6 +91,38 @@ public final class BridgePrefs {
         return prefs(context).getBoolean(KEY_ENABLED, false);
     }
 
+    /* ── 连接模式：0=自动, 1=直连(无华为运动健康), 2=华为运动健康模式 ── */
+
+    public static final int MODE_AUTO = 0;
+    public static final int MODE_DIRECT = 1;
+    public static final int MODE_HUAWEI_HEALTH = 2;
+
+    public static void setConnectionMode(Context context, int mode) {
+        prefs(context).edit().putInt("connectionMode", mode).apply();
+    }
+
+    public static int connectionMode(Context context) {
+        return prefs(context).getInt("connectionMode", MODE_AUTO);
+    }
+
+    /** Auto-detect: if Huawei Health is installed, suggest Huawei Health mode. */
+    public static int effectiveMode(Context context) {
+        int mode = connectionMode(context);
+        if (mode == MODE_AUTO) {
+            return isHuaweiHealthInstalled(context) ? MODE_HUAWEI_HEALTH : MODE_DIRECT;
+        }
+        return mode;
+    }
+
+    public static boolean isHuaweiHealthInstalled(Context context) {
+        try {
+            context.getPackageManager().getPackageInfo("com.huawei.health", 0);
+            return true;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
     public static void setStatus(Context context, String status) {
         prefs(context).edit().putString("status", status).apply();
     }
