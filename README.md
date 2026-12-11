@@ -1,4 +1,4 @@
-# O2O · 华为穿戴 → OPPO 健康（1.3.1 正式版）
+# O2O · 华为穿戴 → OPPO 健康（1.3.2 正式版）
 
 > **O2O** = O 到 O 的桥接：一端 HarmonyOS 穿戴（华为手环 / 手表），一端 OPPO 健康。
 
@@ -12,7 +12,22 @@
 
 ---
 
-## 1.3.1 新增了什么
+## 1.3.2 新增了什么
+
+针对 1.3.1 真机反馈的两个核心问题。协议栈、固定签名不变，**覆盖安装不掉配对**。
+
+| 反馈 | 1.3.2 处理 |
+|---|---|
+| 设备空间的手环卡片在打开 OPPO 健康后会消失 | 根因：设备空间进程每次被 OPPO 健康触发重查设备列表 / 配置表时，只覆盖了缓存列表注入这一条路径。1.3.2 补齐 WatchLink 验证过的**全部查询路径** hook：`DeviceAppConfigManager.isSupport()/getDeviceApp()`、`ConfigurationManager.getAppConfigurations()/getOrParseCardXmlConfig()/queryAppConfig()`、配置表 map 注入（修复 `capturedConfigManager` 从未赋值的旧 bug），重查时虚拟设备始终被重新注入；周期性兜底重注也修好了 |
+| 手环图标是灰色默认图形，不是华为手环 | 内置的华为手环原图（Band 9/10/11、WATCH 系列）现在会被推入设备空间进程自己的缓存目录，经设备空间自身 FileProvider（`deviceIcon/`）+ `DeviceIconConverter` hook 提供给卡片，显示真实手环外形；进程重启后从缓存恢复，切换设备型号自动换图 |
+| 脉搏波心律失常分析无法检测 | 关键协议补齐：上传能力清单后，O2O 直接下发华为运动健康的三条开关命令——激活（DataSync 900300004）、自动检测（900300002）、异常提醒（900300009，src `hw.health.ppgjsmodule` → dst `hw.watch.health.arrhythmia`）。手环端周期测量与异常提醒**不再需要华为运动健康激活**。诊断页新增手环硬件能力位读数（扩展能力位 113/168/255）：不支持时如实标注不可用，而不是一直显示未开启 |
+| 健康检测能力开关页 | 新增第四个开关「脉搏波心律失常分析」，与压力 / 传感器 / 能力清单一样每次连接重发 |
+
+> **心律失常说明**：开启后手环端静止状态一般 10 分钟自动测量一次；疑似房颤 / 早搏结果会在手环上弹出提醒。测量结果仅供参考，不作医疗诊断依据（华为官方同样如此声明）。若诊断页显示「手环硬件未报告心律失常能力」，说明该手环型号 / 区域版本不支持，无法开启。
+
+---
+
+## 1.3.1 新增了什么（历史）
 
 针对 1.3.0 真机反馈的逐项修正。全部是界面与交互层改动，协议栈、数据链路和固定签名不变，**覆盖安装不掉配对**。
 
@@ -107,7 +122,7 @@ WatchLink（[io.github.maimaiguanfan.watchlink](https://modules.lsposed.org/modu
 
 ## 安装与升级
 
-1. 到 **GitHub Releases** 的 [`v1.3.1`](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.1) 页面下载 `O2O-v1.3.1-release.apk`（推荐，页面同时提供 `SHA256SUMS.txt` / `MD5SUMS.txt` 校验和）；也可下载 GitHub Actions 最新工件 **`o2o-1.3.1-release`** 中的 `app-release.apk`。
+1. 到 **GitHub Releases** 的 [`v1.3.2`](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.2) 页面下载 `O2O-v1.3.2-release.apk`（推荐，页面同时提供 `SHA256SUMS.txt` / `MD5SUMS.txt` 校验和）；也可下载 GitHub Actions 最新工件 **`o2o-1.3.2-release`** 中的 `app-release.apk`。
 2. 从 3.4.0 / 1.0.0 / 1.0.1 / 1.1.0 / 1.2.0 **直接覆盖安装**即可：共用同一固定签名，配对密钥、OPPO 绑定 ID、历史数据全部保留，`BootReceiver` 会自动恢复桥接。
    - 来自 3.3.0 或更早（当时每次 CI 签名不同）需**仅卸载一次**旧版再装。
 3. 在 LSPosed 启用「O2O」，作用域勾选 `com.heytap.health`、`com.heytap.mydevices`、`com.coloros.alarmclock`，重启手机，并打开一次 OPPO 健康让账户被采纳。
@@ -179,7 +194,7 @@ bash ./selftest.sh                    # 协议层离线自测，298 项，无需
 ./gradlew :app:assembleRelease        # APK: app/build/outputs/apk/release/app-release.apk
 ```
 
-GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据、内置 Band 9/10/11 与 WATCH GT/FIT/Ultimate 共 7 张设备图、2 张打赏收款码、ColorOS 开关与时间线日志资源、暗色模式 `values-night` / `drawable-night` / `color-night` 变体、DayNight 主题、1.3.1 的 `ColorOSDialog` 圆角弹窗资源与「应用内夜间模式、无 `setDefaultNightMode`」约束、版本号一致性、预测性返回配置、相册写入权限与固定签名证书，最后上传 `o2o-1.3.1-release`。
+GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据、内置 Band 9/10/11 与 WATCH GT/FIT/Ultimate 共 7 张设备图、2 张打赏收款码、ColorOS 开关与时间线日志资源、暗色模式 `values-night` / `drawable-night` / `color-night` 变体、DayNight 主题、1.3.1 的 `ColorOSDialog` 圆角弹窗资源与「应用内夜间模式、无 `setDefaultNightMode`」约束、版本号一致性、预测性返回配置、相册写入权限与固定签名证书，最后上传 `o2o-1.3.2-release`。
 
 > **正式版发布**：`.github/workflows/release.yml` 会在推 `v*` tag、手动运行 workflow，或 master 提交信息含 `[release]` 时，用仓库内固定密钥构建 APK 并创建 / 更新 GitHub Release，附带 APK 与 SHA256 / MD5 校验和。本机无 `gh` / token 时统一走 CI 发布，详见 `HANDOFF.md` §4.4–§4.5。
 >
@@ -204,3 +219,5 @@ GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据�
 ## 许可与致谢
 
 AGPL-3.0-or-later。协议层移植自 [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge) / `huawei-band-bridge`，OPPO 写入层移植自 [Miband-OPlusBridge-fly](https://github.com/zhushao233/Miband-OPlusBridge-fly)；参考实现研究包括 [WatchLink](https://github.com/maimaiguanfan/WatchLink)、[MiaM1ku/Miband-OPlusBridge](https://github.com/MiaM1ku/Miband-OPlusBridge) 与 H2O 分支。来源与版权声明见 `NOTICE.md`。与华为、OPPO 无关，非官方项目。
+
+> AI生成
