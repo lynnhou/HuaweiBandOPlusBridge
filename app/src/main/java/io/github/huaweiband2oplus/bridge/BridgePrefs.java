@@ -209,6 +209,17 @@ public final class BridgePrefs {
         return prefs(context).getBoolean("healthFeatures", true);
     }
 
+    /**
+     * 脉搏波心律失常分析（激活 + 自动检测 + 提醒）开关；连接就绪时在能力清单之后下发。
+     * 默认开：华为运动健康本来也要用户在 App 里激活一次，O2O 直接代发，跟其余健康开关一致。
+     */
+    public static void setArrhythmiaSwitch(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("arrhythmiaSwitch", enabled).apply();
+    }
+    public static boolean arrhythmiaSwitch(Context context) {
+        return prefs(context).getBoolean("arrhythmiaSwitch", true);
+    }
+
     /** Master switch for the live phone-alarm mirror, shown as a ColorOS switch row. */
     public static void setAlarmMirror(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("alarmMirror", enabled).apply();
