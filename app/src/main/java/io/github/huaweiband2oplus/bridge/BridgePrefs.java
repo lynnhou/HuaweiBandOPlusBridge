@@ -263,7 +263,9 @@ public final class BridgePrefs {
     public static int pending(Context context) { return prefs(context).getInt("pending", 0); }
     public static long lastDataAt(Context context) { return prefs(context).getLong("lastDataAt", 0); }
     public static String stage(Context context) { return prefs(context).getString("stage", ""); }
+    public static void setStage(Context context, String value) { prefs(context).edit().putString("stage", value == null ? "" : value).apply(); }
     public static String error(Context context) { return prefs(context).getString("error", ""); }
+    public static void setError(Context context, String value) { prefs(context).edit().putString("error", value == null ? "" : value).apply(); }
     public static String headline(Context context) { return prefs(context).getString("headline", ""); }
     public static long metricsAt(Context context) { return prefs(context).getLong("metricsAt", 0); }
 
