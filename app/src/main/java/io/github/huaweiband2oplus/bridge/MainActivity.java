@@ -148,6 +148,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView alarmStatus;
     private TextView rootStatus;
     private TextView startButton;
+    private TextView modeDescText;
     private LinearLayout diagContainer;
     private LinearLayout logContainer;
 
@@ -247,8 +248,12 @@ public class MainActivity extends AppCompatActivity {
         alarmStatus = findViewById(R.id.alarm_status);
         rootStatus = findViewById(R.id.root_status);
         startButton = findViewById(R.id.btn_start);
+        modeDescText = findViewById(R.id.mode_desc);
+        View btnMode = findViewById(R.id.btn_mode);
+        TextView modeDesc = findViewById(R.id.mode_desc);
         diagContainer = findViewById(R.id.diag_container);
         logContainer = findViewById(R.id.log_container);
+        btnMode.setOnClickListener(v -> showConnectionModeDialog());
     }
 
     /**
@@ -1382,6 +1387,24 @@ public class MainActivity extends AppCompatActivity {
 
         startButton.setText(running ? R.string.btn_start_stop : R.string.btn_start);
         startButton.setBackgroundResource(running ? R.drawable.btn_danger : R.drawable.btn_primary);
+
+        // 更新连接模式描述
+        int mode = BridgePrefs.effectiveMode(this);
+        boolean huaweiMode = mode == BridgePrefs.MODE_HUAWEI_HEALTH;
+        boolean directMode = mode == BridgePrefs.MODE_DIRECT;
+        String modeName = huaweiMode ? getString(R.string.mode_huawei_health)
+                : (directMode ? getString(R.string.mode_direct) : getString(R.string.mode_auto));
+        View btnMode = findViewById(R.id.btn_mode);
+        ((TextView) btnMode).setText(getString(R.string.settings_connection_mode) + " ﾷ " + modeName);
+        if (huaweiMode) {
+            modeDescText.setText("华为运动健康连接手环 · 数据由华为运动健康采集，O2O 同步到 OPPO 健康\n"
+                    + "可用：健康数据同步、设备空间卡片、闹钟镜像\n"
+                    + "不可用：通知推送、音乐控制、找手机、天气推送（需直连模式）");
+        } else {
+            modeDescText.setText("O2O 直连手环 · 独占 BLE 连接，功能完整\n"
+                    + "可用：全部功能（通知、音乐、天气、闹钟、健康数据）\n"
+                    + "需卸载华为运动健康以避免 BLE 冲突");
+        }
 
         String nextAlarm = BridgePrefs.nextAlarm(this);
         String storedAlarms = BridgePrefs.alarms(this);
