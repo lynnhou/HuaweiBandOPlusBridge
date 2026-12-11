@@ -123,6 +123,10 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/O2O-v${V}-release.apk"
+          # Stable-named copy: the permanent latest download link
+          # https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk
+          # always resolves to this asset on the newest release.
+          cp app/build/outputs/apk/release/app-release.apk "dist/O2O-latest-release.apk"
           cd dist
           sha256sum ./*.apk > SHA256SUMS.txt
           md5sum ./*.apk > MD5SUMS.txt
@@ -147,6 +151,8 @@ jobs:
               "**O2O · 华为穿戴 → OPPO 健康**：让华为手环 / 手表在 OPPO / ColorOS 手机上脱离「华为运动健康」独立工作，通过 BLE 独占直连 + LSPosed 模块把健康数据写入 OPPO 健康，并桥接通知、天气、音乐、闹钟等互联能力。",
               "",
               f"本附件 `O2O-v{v}-release.apk` 由本仓库源码经 GitHub Actions 使用**仓库内固定签名密钥**构建，与 v1.0.1 及之后所有版本证书一致，**可直接覆盖安装且不丢失手环配对**。",
+              "",
+              f"**永久最新版下载链接**（任何后续版本发布后自动指向最新版，任何人可直接下载）：`https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`（本页同款 APK，固定名 O2O-latest-release.apk）。",
               "",
               "### 安装要点",
               "",
