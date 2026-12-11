@@ -1,8 +1,8 @@
 name=O2O · 华为穿戴 → OPPO 健康
-version=1.3.1
-versionCode=13
+version=1.3.2
+versionCode=14
 author=lynnhou
-description=O2O 1.3.1 正式版：华为手环 6–11 / WATCH GT / FIT / Ultimate / WATCH 桥接 OPPO 健康。修复上滑时顶部底色两侧露白（色块始终填满屏幕两侧）、显示模式切换不再弹出 ColorOS「模式访问权限」系统页（改为纯应用内夜间模式）、所有弹窗统一为 ColorOS 圆角卡片风格、首页内容宽度与另外三页对齐、打赏按钮改为「微信支持作者 / 支付宝支持作者」并优先尝试直达微信付款/转账页。保留 1.3.0 的暗色/亮色跟随系统并可手动切换、8 种顶部底色、设置页与日志保留/自动精简/清空、二级页使用说明与关于、GitHub 超链接、内置微信/支付宝打赏二维码、流水式底部导航与整页同节奏滑动、所有二级页返回按钮与右滑返回、底部导航真正悬浮覆盖无留白、单一完整日志入口。固定签名，覆盖安装不掉配对。LSPosed 作用域勾选 com.heytap.health / com.heytap.mydevices / com.coloros.alarmclock。
+description=O2O 1.3.2 正式版：华为手环 6–11 / WATCH GT / FIT / Ultimate / WATCH 桥接 OPPO 健康。修复设备空间手环卡片在打开 OPPO 健康后消失（补齐 DeviceAppConfigManager / ConfigurationManager 全部查询路径 hook，配置重查不再丢虚拟设备）、设备空间卡片改用内置华为手环原图（写入设备空间自身缓存目录经 FileProvider 提供，不再显示灰色默认手环图形）；新增「脉搏波心律失常分析」开关：能力清单上传后直接下发激活 / 自动检测 / 提醒三条 DataSync 配置命令（900300004/002/009），手环端周期测量无需华为运动健康激活，诊断页如实显示手环硬件是否支持该能力。保留 1.3.1 的全部修复与固定签名覆盖安装不掉配对。LSPosed 作用域勾选 com.heytap.health / com.heytap.mydevices / com.coloros.alarmclock。
 minApiVersion=102
 targetApiVersion=102
 staticScope=false
