@@ -148,7 +148,6 @@ public class MainActivity extends AppCompatActivity {
     private TextView alarmStatus;
     private TextView rootStatus;
     private TextView startButton;
-    private TextView modeDescText;
     private LinearLayout diagContainer;
     private LinearLayout logContainer;
 
@@ -248,12 +247,7 @@ public class MainActivity extends AppCompatActivity {
         alarmStatus = findViewById(R.id.alarm_status);
         rootStatus = findViewById(R.id.root_status);
         startButton = findViewById(R.id.btn_start);
-        modeDescText = findViewById(R.id.mode_desc);
-        View btnMode = findViewById(R.id.btn_mode);
-        TextView modeDesc = findViewById(R.id.mode_desc);
         diagContainer = findViewById(R.id.diag_container);
-        logContainer = findViewById(R.id.log_container);
-        btnMode.setOnClickListener(v -> showConnectionModeDialog());
     }
 
     /**
@@ -465,10 +459,6 @@ public class MainActivity extends AppCompatActivity {
 
     private void buildSettingsRows() {
         LinearLayout host = findViewById(R.id.rows_settings);
-        // ── 连接模式选择 ──
-        addActionRow(host, R.drawable.ic_device,
-                getString(R.string.settings_connection_mode), this::modeDesc,
-                this::showConnectionModeDialog);
         addActionRow(host, R.drawable.ic_moon,
                 getString(R.string.settings_theme), this::themeDesc, this::showThemeDialog);
         addActionRow(host, R.drawable.ic_palette,
@@ -505,53 +495,6 @@ public class MainActivity extends AppCompatActivity {
             default -> R.string.theme_desc_system;
         };
         return getString(R.string.settings_theme_desc) + " ﾷ " + getString(label);
-    }
-
-    private String modeDesc() {
-        int mode = BridgePrefs.connectionMode(this);
-        boolean huawei = BridgePrefs.isHuaweiHealthInstalled(this);
-        return switch (mode) {
-            case BridgePrefs.MODE_DIRECT -> getString(R.string.mode_direct);
-            case BridgePrefs.MODE_HUAWEI_HEALTH -> getString(R.string.mode_huawei_health);
-            default -> huawei ? getString(R.string.mode_auto_huawei) : getString(R.string.mode_auto_direct);
-        };
-    }
-
-    private void showConnectionModeDialog() {
-        boolean huawei = BridgePrefs.isHuaweiHealthInstalled(this);
-        int current = BridgePrefs.connectionMode(this);
-        String[] items;
-        if (huawei) {
-            items = new String[]{
-                getString(R.string.mode_auto),
-                getString(R.string.mode_direct),
-                getString(R.string.mode_huawei_health)
-            };
-        } else {
-            items = new String[]{
-                getString(R.string.mode_auto),
-                getString(R.string.mode_direct)
-            };
-        }
-        int checked = current == BridgePrefs.MODE_DIRECT ? 1 :
-                (current == BridgePrefs.MODE_HUAWEI_HEALTH ? (huawei ? 2 : 1) : 0);
-        if (!huawei && checked > 1) checked = 1;
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.settings_connection_mode)
-                .setSingleChoiceItems(items, checked, (d, which) -> {
-                    int mode = which == 1 ? BridgePrefs.MODE_DIRECT :
-                            (huawei && which == 2 ? BridgePrefs.MODE_HUAWEI_HEALTH : BridgePrefs.MODE_AUTO);
-                    BridgePrefs.setConnectionMode(this, mode);
-                    d.dismiss();
-                    refresh();
-                    // If switching to direct mode from Huawei Health mode, restart service
-                    if (mode == BridgePrefs.MODE_DIRECT) {
-                        BridgePrefs.setEnabled(this, true);
-                        startBandService();
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
     }
 
     private String colorDesc() {
@@ -1387,24 +1330,6 @@ public class MainActivity extends AppCompatActivity {
 
         startButton.setText(running ? R.string.btn_start_stop : R.string.btn_start);
         startButton.setBackgroundResource(running ? R.drawable.btn_danger : R.drawable.btn_primary);
-
-        // 更新连接模式描述
-        int mode = BridgePrefs.effectiveMode(this);
-        boolean huaweiMode = mode == BridgePrefs.MODE_HUAWEI_HEALTH;
-        boolean directMode = mode == BridgePrefs.MODE_DIRECT;
-        String modeName = huaweiMode ? getString(R.string.mode_huawei_health)
-                : (directMode ? getString(R.string.mode_direct) : getString(R.string.mode_auto));
-        View btnMode = findViewById(R.id.btn_mode);
-        ((TextView) btnMode).setText(getString(R.string.settings_connection_mode) + " ﾷ " + modeName);
-        if (huaweiMode) {
-            modeDescText.setText("华为运动健康连接手环 · 数据由华为运动健康采集，O2O 同步到 OPPO 健康\n"
-                    + "可用：健康数据同步、设备空间卡片、闹钟镜像\n"
-                    + "不可用：通知推送、音乐控制、找手机、天气推送（需直连模式）");
-        } else {
-            modeDescText.setText("O2O 直连手环 · 独占 BLE 连接，功能完整\n"
-                    + "可用：全部功能（通知、音乐、天气、闹钟、健康数据）\n"
-                    + "需卸载华为运动健康以避免 BLE 冲突");
-        }
 
         String nextAlarm = BridgePrefs.nextAlarm(this);
         String storedAlarms = BridgePrefs.alarms(this);
