@@ -243,6 +243,8 @@
     <string name="alarm_mirror_desc">监听系统时钟变化：新建 / 修改 / 删除闹钟后 1 秒内写入手环 1 号槽；周期闹钟（如工作日）按原重复规则同步，不再变成每天响</string>
     <string name="alarm_interval">闹钟自动同步频率</string>
     <string name="alarm_interval_desc">周期核对手机闹钟并镜像到手环；未变化时不产生任何蓝牙流量。选「关闭」后不再自动同步，仅保留连接时补发与手动同步</string>
+    <string name="alarm_interval_locked_by_mirror">实时映射已开启 · 频率锁定不可调</string>
+    <string name="alarm_interval_locked_by_mirror_desc">实时映射已开启：闹钟变化即时同步，频率锁定不可调。关闭「手机闹钟实时映射」后可设置同步频率或仅手动同步</string>
     <string name="alarm_interval_dialog_title">闹钟自动同步频率</string>
     <string name="alarm_interval_5m">每 5 分钟</string>
     <string name="alarm_interval_15m">每 15 分钟</string>
