@@ -3,8 +3,11 @@ package io.github.huaweiband2oplus.bridge.oppo.hook;
 
 import io.github.huaweiband2oplus.bridge.oppo.hook.xposed.HookRuntime;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.os.Build;
 import android.os.Bundle;
 import io.github.huaweiband2oplus.bridge.oppo.hook.xposed.XC_MethodHook;
 import io.github.huaweiband2oplus.bridge.oppo.hook.xposed.XposedBridge;
@@ -27,6 +30,7 @@ public final class ClockAlarmHook {
     private static volatile int ringingScheduleId = -1;
     private static volatile Object ringingSchedule;
     private static volatile boolean snoozed;
+    private static volatile boolean snapshotReceiverRegistered;
 
     private ClockAlarmHook() {}
 
@@ -51,6 +55,133 @@ public final class ClockAlarmHook {
             skip(failure);
         }
         report(context, ring, stop);
+        // 1.3.3: the clock process can read its own alarm table (same uid), so push a
+        // snapshot of every alarm's repeat rule to the bridge whenever the phone's next
+        // alarm changes; the bridge maps the rule onto the band's repeat bitmap instead
+        // of writing 0 (which the band treats as "ring every day").
+        registerAlarmSnapshot(context.getApplicationContext());
+        pushAlarmSnapshot(context.getApplicationContext());
+    }
+
+    private static void registerAlarmSnapshot(Context app) {
+        if (snapshotReceiverRegistered || app == null) return;
+        try {
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override public void onReceive(Context context, Intent intent) {
+                    pushAlarmSnapshot(context.getApplicationContext());
+                }
+            };
+            IntentFilter filter = new IntentFilter(android.app.AlarmManager.ACTION_NEXT_ALARM_CLOCK_CHANGED);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                app.registerReceiver(receiver, filter);
+            }
+            snapshotReceiverRegistered = true;
+        } catch (Throwable failure) {
+            skip(failure);
+        }
+    }
+
+    /**
+     * Reads the clock's own schedules provider (in-process, same uid — no exported
+     * provider needed) and pushes a compact snapshot: every alarm's hour, minute, repeat
+     * rule and enabled flag. The schema is discovered defensively and dumped to the log
+     * once, so a mismatch on a real device is diagnosable from LSPosed logs.
+     */
+    private static void pushAlarmSnapshot(Context app) {
+        if (app == null) return;
+        try {
+            android.database.Cursor cursor = app.getContentResolver().query(
+                    android.net.Uri.parse("content://com.coloros.alarmclock.alarmclock/schedules"),
+                    null, null, null, null);
+            if (cursor == null) {
+                HookRuntime.log("CLOCK_ALARMS_QUERY_NULL");
+                return;
+            }
+            org.json.JSONArray out = new org.json.JSONArray();
+            StringBuilder schema = new StringBuilder();
+            try {
+                String[] names = cursor.getColumnNames();
+                while (cursor.moveToNext()) {
+                    org.json.JSONObject alarm = new org.json.JSONObject();
+                    for (int i = 0; i < names.length; i++) {
+                        String column = names[i] == null ? "" : names[i];
+                        String lower = column.toLowerCase(java.util.Locale.ROOT);
+                        String text;
+                        try { text = cursor.getString(i); } catch (Throwable unreadable) { text = null; }
+                        if (text == null) continue;
+                        if (schema.length() < 800) {
+                            if (schema.length() > 0) schema.append('|');
+                            schema.append(column).append('=').append(text, 0, Math.min(text.length(), 24));
+                        }
+                        if (lower.contains("hour")) putInt(alarm, "hour", text);
+                        else if (lower.contains("minut")) putInt(alarm, "minute", text);
+                        else if (lower.contains("day")) {
+                            int raw = parseInt(text, -1);
+                            if (raw >= 0) {
+                                alarm.put("daysRaw", raw);
+                                alarm.put("days", rawIntToDays(raw));
+                            } else {
+                                alarm.put("days", normalizeDaysCsv(text));
+                            }
+                        }
+                        else if (lower.contains("enable")) alarm.put("enabled", !"0".equals(text.trim()) && !"false".equalsIgnoreCase(text.trim()));
+                        else if (lower.contains("label") || lower.contains("message") || lower.contains("title"))
+                            alarm.put("label", text);
+                        else if (lower.equals("_id") || lower.equals("mid") || lower.endsWith("_id") || lower.endsWith("id")) putInt(alarm, "id", text);
+                    }
+                    if (alarm.has("hour") && alarm.has("minute")) out.put(alarm);
+                }
+            } finally {
+                cursor.close();
+            }
+            HookRuntime.log("CLOCK_ALARMS_SCHEMA " + schema);
+            org.json.JSONObject payload = new org.json.JSONObject();
+            payload.put("at", System.currentTimeMillis());
+            payload.put("alarms", out);
+            Bundle extras = new Bundle();
+            extras.putString("alarms", payload.toString());
+            extras.putString("hook", "snapshot alarms=" + out.length());
+            app.getContentResolver().call(AUTHORITY, "alarms", null, extras);
+            HookRuntime.log("CLOCK_ALARMS_PUSHED n=" + out.length());
+        } catch (Throwable failure) {
+            HookRuntime.log("CLOCK_ALARMS_SNAPSHOT_FAILED " + failure.getClass().getSimpleName());
+        }
+    }
+
+    /** Bit0=Mon … bit6=Sun (modern AOSP deskclock order) → "2,3,…" Calendar dows. */
+    private static String rawIntToDays(int raw) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 7; i++) {
+            if ((raw & (1 << i)) == 0) continue;
+            int dow = i == 6 ? java.util.Calendar.SUNDAY : java.util.Calendar.MONDAY + i;
+            if (sb.length() > 0) sb.append(',');
+            sb.append(dow);
+        }
+        return sb.toString();
+    }
+
+    /** Accepts CSV of Calendar dows (1=Sun…7=Sat); returns "" when not parseable. */
+    private static String normalizeDaysCsv(String text) {
+        StringBuilder sb = new StringBuilder();
+        for (String part : text.split("[, ]+")) {
+            int v = parseInt(part, -1);
+            if (v >= java.util.Calendar.SUNDAY && v <= java.util.Calendar.SATURDAY) {
+                if (sb.length() > 0) sb.append(',');
+                sb.append(v);
+            }
+        }
+        return sb.toString();
+    }
+
+    private static void putInt(org.json.JSONObject target, String key, String text) {
+        int value = parseInt(text, -1);
+        if (value >= 0) target.put(key, value);
+    }
+
+    private static int parseInt(String text, int fallback) {
+        try { return (int) Long.parseLong(text.trim()); } catch (Throwable bad) { return fallback; }
     }
 
     private static int hookRing(List<String> apks, ClassLoader loader) throws Exception {
