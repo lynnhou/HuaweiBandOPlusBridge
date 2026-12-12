@@ -2,7 +2,7 @@
 
 > **阅读对象**：接手本仓库开发 / 维护的工程师（或下一次接手的 AI）。
 > **文档目的**：不依赖口述、不翻聊天记录，读完本文即可知道「这个项目是什么、为什么存在、怎么跑起来、代码在哪、已经做到哪一步、下一步该干什么」，以及**哪些路已经走过并被证明是死路（§5.5，务必先读）**。
-> **版本基线**：`v1.3.3` / `versionCode 15`（2026-12-12：闹钟自动同步频率可设置、未变化零 BLE 流量；周期闹钟按原重复规则同步，修「工作日闹钟变每天响」，见 D11/D12）；上一版 `v1.3.2` / `versionCode 14`（2026-12-11：设备空间三层防消失 + 心律失常激活 + 呼吸暂停筛查 + RDI 同步 + 永久 latest 直链）。
+> **版本基线**：`v1.3.4` / `versionCode 16`（2026-12-12：**包名迁移** `io.github.huaweiband2oplus.bridge` → `io.github.lynnhou.bridge`，为进入 LSPosed 官方模块库；1.3.3 及更早需先卸载再装）；上一版 `v1.3.3` / `versionCode 15`（2026-12-12：闹钟自动同步频率可设置、未变化零 BLE 流量；周期闹钟按原重复规则同步，修「工作日闹钟变每天响」，见 D11/D12）；上一版 `v1.3.2` / `versionCode 14`（2026-12-11：设备空间三层防消失 + 心律失常激活 + 呼吸暂停筛查 + RDI 同步 + 永久 latest 直链）。
 > **正式版下载**：永久最新版 `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`（固定名资产，每次发新版自动指向最新，镜像 `https://gh-proxy.com/https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`）；固定版本页 [Releases · v1.3.2](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.2)。
 > **配套文档**：面向使用者的安装与功能说明见 [`README.md`](README.md)；本文面向开发者，两篇内容不重复。
 > **开源协议**：AGPL-3.0-or-later，第三方来源见 `NOTICE.md`。本项目由 AI 辅助开发，非华为 / OPPO 官方产品，未获任何厂商授权。
@@ -13,7 +13,7 @@
 
 | 问题 | 答案 |
 |---|---|
-| **这是什么** | 一个 **Android App + LSPosed 模块**（同一个 APK，两种身份）。App 名 `O2O`，包名 `io.github.huaweiband2oplus.bridge`。 |
+| **这是什么** | 一个 **Android App + LSPosed 模块**（同一个 APK，两种身份）。App 名 `O2O`，包名 `io.github.lynnhou.bridge`。 |
 | **要解决什么** | 让 **华为手环 / 手表**在 **OPPO / ColorOS 手机**上摆脱「华为运动健康」独立工作：由 O2O 独占 BLE 直连手环，把健康数据写进 **OPPO 健康**，并补齐通知、天气、音乐、闹钟等互联能力，减少后台常驻与耗电。 |
 | **怎么实现（三句话）** | ① `bandcore` 实现华为私有 BLE 协议 + HiChain 认证，独占连接手环；② App 内前台服务 `BandSyncService` 把数据落到本地队列 `HealthQueueProvider`；③ LSPosed 在 `com.heytap.health` 等宿主进程注入 hook，把队列写入 OPPO 健康的数据库 / 设备卡 / 天气 / 通知通道。 |
 | **最关键的前提** | **BLE 单连接**：华为运动健康与 O2O 不能同时占有手环。部署时必须**卸载或停用华为运动健康**；系统蓝牙设置里看不到手环是正常的（走私有通道 `FE86/FE01/FE02`，不经过系统配对）。 |
@@ -80,7 +80,7 @@ O2O 选择了更激进但更干净的路线：**自己当那个「华为运动�
 └───────────────────────────────────────┬─────────────────────────────────────────────┘
                                         │ 独占连接（同一时刻仅允许一个 App）
 ┌───────────────────────────────────────▼─────────────────────────────────────────────┐
-│ 进程 A：O2O App 本体（io.github.huaweiband2oplus.bridge）                            │
+│ 进程 A：O2O App 本体（io.github.lynnhou.bridge）                            │
 │                                                                                      │
 │  MainActivity (UI/设置/诊断/日志)  ──  BridgeApplication / BridgePrefs / SyncLog      │
 │            │                                                                        │
@@ -96,7 +96,7 @@ O2O 选择了更激进但更干净的路线：**自己当那个「华为运动�
 │     └─ BootReceiver / SleepAutomation / FindPhoneBridge / BatteryBridge             │
 └───────────────────────────────────────┬─────────────────────────────────────────────┘
                                         │ ContentProvider 跨进程队列（CE 存储）
-                                        │ content://io.github.huaweiband2oplus.bridge.oppo.*
+                                        │ content://io.github.lynnhou.bridge.oppo.*
 ┌───────────────────────────────────────▼─────────────────────────────────────────────┐
 │ 进程 B/C/D：LSPosed 注入的宿主（模块代码由 java_init.list 指定 EntryPoint）           │
 │                                                                                      │
@@ -357,6 +357,7 @@ v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节�
 | 1.3.0 | 12 | 设置页、暗色/亮色、8 种顶栏色、日志保留、二级页、GitHub 超链接、打赏、流水导航 |
 | 1.3.1 | 13 | 顶栏色块恒填满、纯应用内夜间模式、ColorOS 圆角弹窗、首页宽度对齐、打赏文案与微信直达尝试、日志页 NPE 修复 |
 | **1.3.2** | **14** | 设备空间卡片三层防消失（含按 deviceId 移除拦截 + 具体观察者 `onDeviceRemoved` 拦截 + `onDeviceAdd` 复活）；内置手环原图经 MyDevices FileProvider；**脉搏波心律失常激活 / 自动检测 / 提醒开关**（900300004/002/009）；**睡眠呼吸暂停筛查开关**（900300007/008）+ RDI / 打鼾频率同步 + OPPO 睡眠索引写入尝试；诊断页硬件能力位读数；Release 永久 latest 下载直链 |
+| **1.3.4** | **16** | **包名迁移** `io.github.lynnhou.bridge`（LSPosed 模块库要求 `io.github.{github 用户名}.*`；旧用户需卸载重装一次，配对会丢，之后恢复覆盖升级）；其余同 1.3.3 |
 | **1.3.3** | **15** | 闹钟自动同步频率可设置（5/15/30/60 分钟/**关闭仅手动**，默认 60 分钟），未变化时零 BLE 流量（旧版每 60 秒全量读写，见 D12）；周期闹钟按 ColorOS 时钟表重复规则映射手环位图，修「工作日闹钟变每天响」（repeat=0=每天，见 D11）；时钟进程 hook 新增闹钟快照推送 |
 
 ### 5.5 弯路记录（已证实的死路，接手必读——别再走一遍）
@@ -425,6 +426,10 @@ OPPO 健康侧「微信运动」绑定对第三方设备存在宿主校验（读
 **D12. 闹钟周期核对的耗电真相（1.3.3）**
 
 旧版每 60 秒「心跳去重」一次，但每次都先 `session.readAlarms()`（BLE 0x08 全量读）再本地比对签名——**去重发生在一轮真实 BLE 读写之后**，1440 次/天的 BLE 往返才是真耗电。修复：①先本地算签名，未变化直接返回（零 BLE）；②间隔用户可设（默认 60 分钟，可关闭仅手动）；③系统闹钟变化的事件驱动同步保留（广播零成本）。**教训：所谓「去重」若发生在昂贵操作之后，等于没去重。**
+**D13. 包名迁移进 LSPosed 模块库 —— 已完成（1.3.4）**
+
+LSPosed 官方模块库（Xposed-Modules-Repo）要求 Application ID 为 io.github.{github 用户名}.应用名（反向域名须为作者所有）。原包名 io.github.huaweiband2oplus.bridge 被机器人拒（submission issue #3100 已关闭）。1.3.4 迁移到 io.github.lynnhou.bridge：全局目录重命名 + 181 个文件字符串替换（包名贯穿 applicationId/namespace/Java 包/Provider authority/proguard keep/java_init.list）。**代价：Android 视为全新应用，旧用户必须卸载重装一次（配对丢失）**——发版说明与 README 顶部均有醒目警示。提交流程：submission issue（[submission] io.github.lynnhou.bridge）→ 机器人建仓 → 传 SUMMARY + README → 带 APK 的 release（tag [versionCode]-[versionName]，机器人自动登记进 LSPosed 模块库）。**教训：进官方模块库的门槛是包名规范，不是代码质量；迁移包名是一次性大版本动作，提前规划。**
+
 
 ---
 
@@ -492,7 +497,7 @@ OPPO 健康侧「微信运动」绑定对第三方设备存在宿主校验（读
 | 时间线日志 | 概览 →「查看完整日志」；`SyncLog` 环形缓冲，最多 400 条，按设置裁剪；`Probe` 协议日志也进这里 |
 | 协议日志 | `bandcore/.../Probe.java` 的 sink 由 `BridgeApplication` 接到 `SyncLog` |
 | logcat | `adb logcat -s HuaweiOplusBridge`（`BandSyncService` TAG）；LSPosed 宿主日志看 LSPosed 自身日志 |
-| 版本确认 | `adb shell dumpsys package io.github.huaweiband2oplus.bridge \| grep -E 'versionName\|versionCode'` |
+| 版本确认 | `adb shell dumpsys package io.github.lynnhou.bridge \| grep -E 'versionName\|versionCode'` |
 | Root 增强页 | 8 个可执行操作（授权、停用/恢复华为运动健康、重启 OPPO 健康、刷新设备空间卡片、压力校准、立即同步闹钟等），每项回显结果 |
 | LSPosed 状态 | `ModuleStatusProvider`（`content://…oppo.module-status/`）暴露宿主进程加载状态，诊断页读取 |
 
