@@ -251,6 +251,30 @@ public final class BridgePrefs {
         return prefs(context).getBoolean("alarmMirror", true);
     }
 
+    /**
+     * 闹钟自动同步频率（分钟）。0 = 关闭：不再周期核对，也不随系统闹钟变化自动同步，
+     * 只保留连接建立时的一次性补发与「立即同步闹钟」手动按钮。1.3.3 起默认 60 分钟
+     * （旧版 60 秒每次都要真实 BLE 读写一轮，是明显的耗电源）。
+     */
+    public static void setAlarmSyncIntervalMin(Context context, int minutes) {
+        prefs(context).edit().putInt("alarmSyncIntervalMin", minutes).apply();
+    }
+    public static int alarmSyncIntervalMin(Context context) {
+        return prefs(context).getInt("alarmSyncIntervalMin", 60);
+    }
+
+    /**
+     * 时钟进程内 hook 推来的 ColorOS 闹钟快照（JSON：{"at":ms,"alarms":[{id,label,hour,minute,days,enabled}]}，
+     * days 为逗号分隔的 Calendar 星期几 1=周日…7=周六，空 = 单次闹钟）。用于把
+     * 工作日等周期规则映射到手环的重复位图，修「周期闹钟变成每天都响」。
+     */
+    public static void setClockAlarms(Context context, String json) {
+        prefs(context).edit().putString("clockAlarms", json == null ? "" : json).apply();
+    }
+    public static String clockAlarms(Context context) {
+        return prefs(context).getString("clockAlarms", "");
+    }
+
     /** Last alarm list read from / written to the band (JSON text). */
     public static void setAlarms(Context context, String json) {
         prefs(context).edit().putString("alarms", json == null ? "" : json).apply();
