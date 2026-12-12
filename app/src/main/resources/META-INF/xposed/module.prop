@@ -1,8 +1,8 @@
 name=O2O · 华为穿戴 → OPPO 健康
-version=1.3.2
-versionCode=14
+version=1.3.3
+versionCode=15
 author=lynnhou
-description=O2O 1.3.2 正式版：华为手环 6–11 / WATCH GT / FIT / Ultimate / WATCH 桥接 OPPO 健康。设备空间手环卡片防消失三重加固（具体观察者类 onDeviceRemoved 拦截 + 移除后自动复活 + 按 deviceId 的移除全拦截）；新增「脉搏波心律失常分析」开关（激活/自动检测/提醒，DataSync 900300004/002/009）与「睡眠呼吸暂停筛查」开关（900300007/008，手环 9 TruSleep 4.0 医疗级筛查），呼吸紊乱指数 RDI 与打鼾频率同步并尝试写入 OPPO 健康睡眠索引；卡片改用内置华为手环原图；诊断页如实显示硬件能力位。固定签名覆盖安装不掉配对。LSPosed 作用域勾选 com.heytap.health / com.heytap.mydevices / com.coloros.alarmclock。
+description=O2O 1.3.3：华为手环 6–11 / WATCH GT / FIT / Ultimate / WATCH 桥接 OPPO 健康。设备空间手环卡片防消失三重加固（具体观察者类 onDeviceRemoved 拦截 + 移除后自动复活 + 按 deviceId 的移除全拦截）；新增「脉搏波心律失常分析」开关（激活/自动检测/提醒，DataSync 900300004/002/009）与「睡眠呼吸暂停筛查」开关（900300007/008，手环 9 TruSleep 4.0 医疗级筛查），呼吸紊乱指数 RDI 与打鼾频率同步并尝试写入 OPPO 健康睡眠索引；卡片改用内置华为手环原图；诊断页如实显示硬件能力位。1.3.3：闹钟自动同步频率可设置（默认 60 分钟，可关闭仅手动），未变化时零蓝牙流量，周期核对不再每分钟真实读写；周期闹钟（工作日等）按原重复规则同步到手环，修复「周期闹钟变成每天响」。固定签名覆盖安装不掉配对。LSPosed 作用域勾选 com.heytap.health / com.heytap.mydevices / com.coloros.alarmclock。
 minApiVersion=102
 targetApiVersion=102
 staticScope=false
