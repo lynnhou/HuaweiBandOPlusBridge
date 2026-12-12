@@ -1,4 +1,4 @@
-# O2O · 华为穿戴 → OPPO 健康（1.3.3）
+# O2O · 华为穿戴 → OPPO 健康（1.3.4）
 
 > **O2O** = O 到 O 的桥接：一端 HarmonyOS 穿戴（华为手环 / 手表），一端 OPPO 健康。
 
@@ -11,6 +11,8 @@
 > **验证范围**：目前仅在 **华为手环 9（KIM-B19 / KIM-B29）** 真机完成主要链路验证。手环 6–8 / 10 / 11 与 WATCH GT / FIT / Ultimate / WATCH 系列的代号、中文名与内置模拟图属于协议兼容扩展，**尚未逐台真机确认**。1.2.0 起手表与手环共用同一套 BLE + HiChain 独占直连路径。
 
 ---
+
+## ⚠️ 1.3.4 重要：包名迁移（必读）`io.github.huaweiband2oplus.bridge` → `io.github.lynnhou.bridge`（为进入 LSPosed 官方模块库）。Android 把新包名视为全新应用：**1.3.3 及更早版本的用户必须先卸载旧版再装 1.3.4**（手环配对、OPPO 绑定、历史数据会丢，装好后重新配对一次即可）。1.3.4 之后恢复固定签名覆盖升级。
 
 ## 1.3.3 新增了什么
 
@@ -139,7 +141,7 @@ WatchLink（[io.github.maimaiguanfan.watchlink](https://modules.lsposed.org/modu
 ## 安装与升级
 
 1. **永久最新版下载（固定链接，发布新版后自动指向最新）**：`https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk` —— 任何人可直接下载，无需登录；GitHub 直连慢时可用镜像 `https://gh-proxy.com/https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`。
-2. 或到 **GitHub Releases** 的 [`v1.3.3`](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.3) 页面下载 `O2O-v1.3.3-release.apk`（页面同时提供 `SHA256SUMS.txt` / `MD5SUMS.txt` 校验和）；也可下载 GitHub Actions 最新工件 **`o2o-1.3.3-release`** 中的 `app-release.apk`。
+2. 或到 **GitHub Releases** 的 [`v1.3.4`](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.4) 页面下载 `O2O-v1.3.4-release.apk`（页面同时提供 `SHA256SUMS.txt` / `MD5SUMS.txt` 校验和）；也可下载 GitHub Actions 最新工件 **`o2o-1.3.4-release`** 中的 `app-release.apk`。
 2. 从 3.4.0 / 1.0.0 / 1.0.1 / 1.1.0 / 1.2.0 **直接覆盖安装**即可：共用同一固定签名，配对密钥、OPPO 绑定 ID、历史数据全部保留，`BootReceiver` 会自动恢复桥接。
    - 来自 3.3.0 或更早（当时每次 CI 签名不同）需**仅卸载一次**旧版再装。
 3. 在 LSPosed 启用「O2O」，作用域勾选 `com.heytap.health`、`com.heytap.mydevices`、`com.coloros.alarmclock`，重启手机，并打开一次 OPPO 健康让账户被采纳。
@@ -211,7 +213,7 @@ bash ./selftest.sh                    # 协议层离线自测，298 项，无需
 ./gradlew :app:assembleRelease        # APK: app/build/outputs/apk/release/app-release.apk
 ```
 
-GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据、内置 Band 9/10/11 与 WATCH GT/FIT/Ultimate 共 7 张设备图、2 张打赏收款码、ColorOS 开关与时间线日志资源、暗色模式 `values-night` / `drawable-night` / `color-night` 变体、DayNight 主题、1.3.1 的 `ColorOSDialog` 圆角弹窗资源与「应用内夜间模式、无 `setDefaultNightMode`」约束、版本号一致性、预测性返回配置、相册写入权限与固定签名证书，最后上传 `o2o-1.3.3-release`。
+GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据、内置 Band 9/10/11 与 WATCH GT/FIT/Ultimate 共 7 张设备图、2 张打赏收款码、ColorOS 开关与时间线日志资源、暗色模式 `values-night` / `drawable-night` / `color-night` 变体、DayNight 主题、1.3.1 的 `ColorOSDialog` 圆角弹窗资源与「应用内夜间模式、无 `setDefaultNightMode`」约束、版本号一致性、预测性返回配置、相册写入权限与固定签名证书，最后上传 `o2o-1.3.4-release`。
 
 > **发布**：`.github/workflows/release.yml` 会在推 `v*` tag、手动运行 workflow，或 master 提交信息含 `[release]` 时，用仓库内固定密钥构建 APK 并创建 / 更新 GitHub Release，附带 APK 与 SHA256 / MD5 校验和。本机无 `gh` / token 时统一走 CI 发布，详见 `HANDOFF.md` §4.4–§4.5。
 >
