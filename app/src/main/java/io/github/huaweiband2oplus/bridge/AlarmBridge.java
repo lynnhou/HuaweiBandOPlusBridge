@@ -261,10 +261,11 @@ public final class AlarmBridge {
     }
 
     /** Register the live alarm-change listener in a foreground service. Idempotent.
-     *  1.3.3: monitoring interval 0 = off also skips the receiver — nothing automatic runs. */
+     *  1.3.3: the receiver must stay registered while EITHER the realtime mirror is on
+     *  (event-driven sync) OR the cadence is non-zero (periodic passes). */
     private static volatile AlarmChangedReceiver registered;
     public static void register(Context context) {
-        if (BridgePrefs.alarmSyncIntervalMin(context) <= 0) return;
+        if (!BridgePrefs.alarmMirror(context) && BridgePrefs.alarmSyncIntervalMin(context) <= 0) return;
         registerReceiver(context);
     }
 
@@ -283,13 +284,14 @@ public final class AlarmBridge {
         } catch (Throwable t) { Log.w(TAG, "alarm receiver register failed: " + t); }
     }
 
-    /** Re-apply the monitoring mode after the user changes the interval preference. */
+    /** Re-apply the monitoring mode after the user changes the mirror / interval. */
     public static void applyMonitorMode(Context context) {
-        if (BridgePrefs.alarmSyncIntervalMin(context) <= 0) {
-            unregister(context);
-        } else {
+        boolean active = BridgePrefs.alarmMirror(context) || BridgePrefs.alarmSyncIntervalMin(context) > 0;
+        if (active) {
             registerReceiver(context);
             syncNow(context);
+        } else {
+            unregister(context);
         }
     }
 
