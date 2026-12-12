@@ -311,7 +311,7 @@
     <string name="root_act_alarm_desc">强制把当前手机下一闹钟写入手环 1 号槽，不等待 60 秒心跳</string>
 
     <!-- ===== 1.2.0: about ===== -->
-    <string name="about_version">版本 1.3.3（versionCode 15）· 覆盖安装保留配对与历史数据</string>
+    <string name="about_version">版本 1.3.4（versionCode 16）· 覆盖安装保留配对与历史数据</string>
 
     <!-- ===== 1.3.0: header / navigation ===== -->
     <string name="back">返回</string>
