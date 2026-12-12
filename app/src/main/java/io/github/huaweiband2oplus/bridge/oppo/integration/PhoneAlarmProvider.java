@@ -44,6 +44,35 @@ public final class PhoneAlarmProvider extends ContentProvider {
             status.putString("status", "QUEUED");
             return status;
         }
+        // 1.3.3: the clock process pushes a snapshot of its alarm list (with repeat rules)
+        // whenever the phone's next alarm changes; store it and trigger a mirror sync so
+        // weekday alarms reach the band with the right repeat bitmap.
+        if ("alarms".equals(method)) {
+            String json = extras == null ? null : extras.getString("alarms");
+            if (json != null && !json.isEmpty()) {
+                long identity = Binder.clearCallingIdentity();
+                try {
+                    io.github.huaweiband2oplus.bridge.BridgePrefs.setClockAlarms(getContext(), json);
+                    int count = 0;
+                    try {
+                        org.json.JSONArray list = new org.json.JSONObject(json).optJSONArray("alarms");
+                        if (list != null) count = list.length();
+                    } catch (org.json.JSONException ignored) { }
+                    io.github.huaweiband2oplus.bridge.SyncLog.append(getContext(), "alarm",
+                            "收到时钟闹钟快照（" + count + " 个）· 重复规则已记录");
+                    // 监控关闭（仅手动）时不自动同步：快照存好，等用户点「立即同步闹钟」。
+                    if (io.github.huaweiband2oplus.bridge.BridgePrefs
+                            .alarmSyncIntervalMin(getContext()) > 0) {
+                        io.github.huaweiband2oplus.bridge.AlarmBridge.syncNow(getContext());
+                    }
+                } finally {
+                    Binder.restoreCallingIdentity(identity);
+                }
+            }
+            Bundle done = new Bundle();
+            done.putString("status", "QUEUED");
+            return done;
+        }
         if (extras == null) return null;
         android.os.Messenger reply = extras.getParcelable("reply", android.os.Messenger.class);
         if (reply != null) replyTo = reply;
