@@ -95,11 +95,11 @@ jobs:
           ! grep -q 'setDefaultNightMode' app/src/main/java/io/github/huaweiband2oplus/bridge/BridgeApplication.java
           grep -q '微信支持作者' app/src/main/res/values/strings.xml
           grep -q '支付宝支持作者' app/src/main/res/values/strings.xml
-          # 1.3.2 version pin: build.gradle, xposed module.prop and LSPosed metadata agree.
-          grep -q 'versionCode 14' app/build.gradle
-          grep -q "versionName '1.3.2'" app/build.gradle
-          grep -q '^version=1.3.2' app/src/main/resources/META-INF/xposed/module.prop
-          grep -q '^versionCode=14' app/src/main/resources/META-INF/xposed/module.prop
+          # 1.3.3 version pin: build.gradle, xposed module.prop and LSPosed metadata agree.
+          grep -q 'versionCode 15' app/build.gradle
+          grep -q "versionName '1.3.3'" app/build.gradle
+          grep -q '^version=1.3.3' app/src/main/resources/META-INF/xposed/module.prop
+          grep -q '^versionCode=15' app/src/main/resources/META-INF/xposed/module.prop
           # Predictive-back opt-in, gallery permission (API <=28) and the receivers are part of the UI.
           grep -q 'enableOnBackInvokedCallback="true"' app/src/main/AndroidManifest.xml
           grep -q 'WRITE_EXTERNAL_STORAGE' app/src/main/AndroidManifest.xml
@@ -119,6 +119,6 @@ jobs:
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: o2o-1.3.2-release
+          name: o2o-1.3.3-release
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
