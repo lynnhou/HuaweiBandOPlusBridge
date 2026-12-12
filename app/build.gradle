@@ -4,15 +4,15 @@ plugins {
 }
 
 android {
-    namespace 'io.github.huaweiband2oplus.bridge'
+    namespace 'io.github.lynnhou.bridge'
     compileSdk 35
 
     defaultConfig {
-        applicationId 'io.github.huaweiband2oplus.bridge'
+        applicationId 'io.github.lynnhou.bridge'
         minSdk 26
         targetSdk 35
-        versionCode 15
-        versionName '1.3.3'
+        versionCode 16
+        versionName '1.3.4'
         buildConfigField 'long', 'BETA_EXPIRES_AT_MS', '0L'
     }
 
