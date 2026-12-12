@@ -411,7 +411,7 @@ public class MainActivity extends AppCompatActivity {
                 getString(R.string.alarm_mirror), getString(R.string.alarm_mirror_desc),
                 true, () -> BridgePrefs.alarmMirror(this), v -> {
                     BridgePrefs.setAlarmMirror(this, v);
-                    if (v) AlarmBridge.syncNow(this);
+                    AlarmBridge.applyMonitorMode(this);   // register/unregister + immediate sync
                     refresh();     // 1.3.3: lock/unlock the cadence row immediately
                 }, null);
         // 1.3.3: configurable auto-sync cadence, mutually exclusive with the realtime
