@@ -1,4 +1,4 @@
-# O2O · 华为穿戴 → OPPO 健康（1.3.2 正式版）
+# O2O · 华为穿戴 → OPPO 健康（1.3.3 正式版）
 
 > **O2O** = O 到 O 的桥接：一端 HarmonyOS 穿戴（华为手环 / 手表），一端 OPPO 健康。
 
@@ -12,7 +12,20 @@
 
 ---
 
-## 1.3.2 新增了什么
+## 1.3.3 新增了什么
+
+耗电优化与周期闹钟修复，协议栈、固定签名不变，**覆盖安装不掉配对**。
+
+| 反馈 | 1.3.3 处理 |
+|---|---|
+| 闹钟监控耗电：旧版每 60 秒就真实读写一轮手环闹钟（BLE 0x08 全量读+可能写） | ① 周期核对改为**可设置**：默认 **60 分钟**，可选 5 / 15 / 30 / 60 分钟或**关闭（仅手动）**，入口在「连接 → 闹钟互联 → 闹钟自动同步频率」；② 周期核对改为「先本地比对签名，未变化直接返回」——**未变化时零蓝牙流量**，只有真变化才读写；③ 系统闹钟变化（新建/改/删）仍 1 秒内即时同步（事件驱动零成本）；关闭后连接建立时仍会补发一次，其余完全靠「立即同步闹钟」按钮 |
+| 工作日闹钟同步到手环后变成每天都响 | 根因：手环 0x08 服务 repeat 位图中 **0 被固件当作「每天」**，旧版恰好写 0。修复：时钟进程内的 hook 直接读取 ColorOS 时钟自己的闹钟表（同进程同 UID，无需导出 Provider），把重复规则（周一至周五等）映射到手环位图（Mon=1…Sun=64）——工作日闹钟 → 31，只在周一至周五响；单次闹钟退化为只设触发日当天的位；同步日志写出重复规则人话（如「周一、周二、周三、周四、周五」） |
+
+> 耗电审阅说明：BLE 保活心跳（30 秒同步循环 / 20 秒链路心跳）**有意不动**——华为手环固件在链路长时间无包往返时会主动断连，缩短它省不了多少电却会掉线；天气 60 分钟一次、情绪/呼吸暂停字典 10 分钟一次，均在合理区间。本轮真正的耗电大头（闹钟每分钟 BLE 全量读写）已消除。
+
+---
+
+## 1.3.2 新增了什么（历史）
 
 针对 1.3.1 真机反馈的两个核心问题 + 睡眠呼吸暂停新功能。协议栈、固定签名不变，**覆盖安装不掉配对**。
 
@@ -126,7 +139,7 @@ WatchLink（[io.github.maimaiguanfan.watchlink](https://modules.lsposed.org/modu
 ## 安装与升级
 
 1. **永久最新版下载（固定链接，发布新版后自动指向最新）**：`https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk` —— 任何人可直接下载，无需登录；GitHub 直连慢时可用镜像 `https://gh-proxy.com/https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`。
-2. 或到 **GitHub Releases** 的 [`v1.3.2`](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.2) 页面下载 `O2O-v1.3.2-release.apk`（页面同时提供 `SHA256SUMS.txt` / `MD5SUMS.txt` 校验和）；也可下载 GitHub Actions 最新工件 **`o2o-1.3.2-release`** 中的 `app-release.apk`。
+2. 或到 **GitHub Releases** 的 [`v1.3.3`](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.3) 页面下载 `O2O-v1.3.3-release.apk`（页面同时提供 `SHA256SUMS.txt` / `MD5SUMS.txt` 校验和）；也可下载 GitHub Actions 最新工件 **`o2o-1.3.3-release`** 中的 `app-release.apk`。
 2. 从 3.4.0 / 1.0.0 / 1.0.1 / 1.1.0 / 1.2.0 **直接覆盖安装**即可：共用同一固定签名，配对密钥、OPPO 绑定 ID、历史数据全部保留，`BootReceiver` 会自动恢复桥接。
    - 来自 3.3.0 或更早（当时每次 CI 签名不同）需**仅卸载一次**旧版再装。
 3. 在 LSPosed 启用「O2O」，作用域勾选 `com.heytap.health`、`com.heytap.mydevices`、`com.coloros.alarmclock`，重启手机，并打开一次 OPPO 健康让账户被采纳。
@@ -198,7 +211,7 @@ bash ./selftest.sh                    # 协议层离线自测，298 项，无需
 ./gradlew :app:assembleRelease        # APK: app/build/outputs/apk/release/app-release.apk
 ```
 
-GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据、内置 Band 9/10/11 与 WATCH GT/FIT/Ultimate 共 7 张设备图、2 张打赏收款码、ColorOS 开关与时间线日志资源、暗色模式 `values-night` / `drawable-night` / `color-night` 变体、DayNight 主题、1.3.1 的 `ColorOSDialog` 圆角弹窗资源与「应用内夜间模式、无 `setDefaultNightMode`」约束、版本号一致性、预测性返回配置、相册写入权限与固定签名证书，最后上传 `o2o-1.3.2-release`。
+GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据、内置 Band 9/10/11 与 WATCH GT/FIT/Ultimate 共 7 张设备图、2 张打赏收款码、ColorOS 开关与时间线日志资源、暗色模式 `values-night` / `drawable-night` / `color-night` 变体、DayNight 主题、1.3.1 的 `ColorOSDialog` 圆角弹窗资源与「应用内夜间模式、无 `setDefaultNightMode`」约束、版本号一致性、预测性返回配置、相册写入权限与固定签名证书，最后上传 `o2o-1.3.3-release`。
 
 > **正式版发布**：`.github/workflows/release.yml` 会在推 `v*` tag、手动运行 workflow，或 master 提交信息含 `[release]` 时，用仓库内固定密钥构建 APK 并创建 / 更新 GitHub Release，附带 APK 与 SHA256 / MD5 校验和。本机无 `gh` / token 时统一走 CI 发布，详见 `HANDOFF.md` §4.4–§4.5。
 >
