@@ -177,7 +177,8 @@ public final class ClockAlarmHook {
 
     private static void putInt(org.json.JSONObject target, String key, String text) {
         int value = parseInt(text, -1);
-        if (value >= 0) target.put(key, value);
+        if (value < 0) return;
+        try { target.put(key, value); } catch (org.json.JSONException ignored) { }
     }
 
     private static int parseInt(String text, int fallback) {
