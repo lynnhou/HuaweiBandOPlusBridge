@@ -2,7 +2,7 @@
 
 > **阅读对象**：接手本仓库开发 / 维护的工程师（或下一次接手的 AI）。
 > **文档目的**：不依赖口述、不翻聊天记录，读完本文即可知道「这个项目是什么、为什么存在、怎么跑起来、代码在哪、已经做到哪一步、下一步该干什么」，以及**哪些路已经走过并被证明是死路（§5.5，务必先读）**。
-> **版本基线**：`v1.3.2` / `versionCode 14`（2026-12-11：设备空间卡片三层防消失 + 心律失常激活开关 + 睡眠呼吸暂停筛查 + RDI 同步 + 内置手环原图 + 永久 latest 下载直链）。
+> **版本基线**：`v1.3.3` / `versionCode 15`（2026-12-12：闹钟自动同步频率可设置、未变化零 BLE 流量；周期闹钟按原重复规则同步，修「工作日闹钟变每天响」，见 D11/D12）；上一版 `v1.3.2` / `versionCode 14`（2026-12-11：设备空间三层防消失 + 心律失常激活 + 呼吸暂停筛查 + RDI 同步 + 永久 latest 直链）。
 > **正式版下载**：永久最新版 `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`（固定名资产，每次发新版自动指向最新，镜像 `https://gh-proxy.com/https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`）；固定版本页 [Releases · v1.3.2](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.2)。
 > **配套文档**：面向使用者的安装与功能说明见 [`README.md`](README.md)；本文面向开发者，两篇内容不重复。
 > **开源协议**：AGPL-3.0-or-later，第三方来源见 `NOTICE.md`。本项目由 AI 辅助开发，非华为 / OPPO 官方产品，未获任何厂商授权。
@@ -356,6 +356,7 @@ v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节�
 | 1.3.0 | 12 | 设置页、暗色/亮色、8 种顶栏色、日志保留、二级页、GitHub 超链接、打赏、流水导航 |
 | 1.3.1 | 13 | 顶栏色块恒填满、纯应用内夜间模式、ColorOS 圆角弹窗、首页宽度对齐、打赏文案与微信直达尝试、日志页 NPE 修复 |
 | **1.3.2** | **14** | 设备空间卡片三层防消失（含按 deviceId 移除拦截 + 具体观察者 `onDeviceRemoved` 拦截 + `onDeviceAdd` 复活）；内置手环原图经 MyDevices FileProvider；**脉搏波心律失常激活 / 自动检测 / 提醒开关**（900300004/002/009）；**睡眠呼吸暂停筛查开关**（900300007/008）+ RDI / 打鼾频率同步 + OPPO 睡眠索引写入尝试；诊断页硬件能力位读数；Release 永久 latest 下载直链 |
+| **1.3.3** | **15** | 闹钟自动同步频率可设置（5/15/30/60 分钟/**关闭仅手动**，默认 60 分钟），未变化时零 BLE 流量（旧版每 60 秒全量读写，见 D12）；周期闹钟按 ColorOS 时钟表重复规则映射手环位图，修「工作日闹钟变每天响」（repeat=0=每天，见 D11）；时钟进程 hook 新增闹钟快照推送 |
 
 ### 5.5 弯路记录（已证实的死路，接手必读——别再走一遍）
 
@@ -410,6 +411,20 @@ WatchLink 的闹钟双向同步依赖华为运动健康的原生闹钟通道；O
 
 OPPO 健康侧「微信运动」绑定对第三方设备存在宿主校验（读取宿主缓存的绑定设备表），O2O 的注入未通过其校验（已尝试主进程 transport extras 注入，未果）。当前状态：明确不支持，README 已声明。若要重启，从 `OHealthDeviceHook` 微信运动查询路径入手，但预期收益低。
 
+**D11. 手环闹钟 repeat=0 是「每天」不是「单次」——周期闹钟修复（1.3.3）**
+
+旧版把手机「下一个闹钟」镜像到手环 1 号槽时写 `repeat=0`（以为 0=单次），真机结果：**工作日闹钟在手环上每天都响**——华为固件把 0 当作「无重复过滤=每天」。修复范式：
+
+- 手环位图语义 Mon=1…Sun=64（工作日=31）；**单次闹钟的近似写法是只设触发日当天的位**（当天响，之后随下一次闹钟变化被重写/禁用）。
+- 重复规则来源：`AlarmManager.getNextAlarmClock()` **不含重复信息**；正确源是时钟进程内 hook **读自家 ContentProvider**（`content://com.coloros.alarmclock.alarmclock/schedules`，同进程同 UID 无需导出）——`ClockAlarmHook#pushAlarmSnapshot()` 防御式解析（列名启发式 + 首行 schema 打进 LSPosed 日志 `CLOCK_ALARMS_SCHEMA`，真机跑一次即可校准列名）。
+- 位序不确定时的自校准技巧：同时携带原始整数 `daysRaw`，App 侧用「触发日的星期必须在闹钟重复集合里」这一事实做双解释歧义消除（bit0=Mon vs bit0=Sun），见 `AlarmBridge#bandRepeatFor()`。
+
+**教训：把系统语义猜测写入硬件设备前，先用最小代价真机验证；「下一个闹钟」这种系统 API 拿不到的信息，去它的提供方进程里读。**
+
+**D12. 闹钟周期核对的耗电真相（1.3.3）**
+
+旧版每 60 秒「心跳去重」一次，但每次都先 `session.readAlarms()`（BLE 0x08 全量读）再本地比对签名——**去重发生在一轮真实 BLE 读写之后**，1440 次/天的 BLE 往返才是真耗电。修复：①先本地算签名，未变化直接返回（零 BLE）；②间隔用户可设（默认 60 分钟，可关闭仅手动）；③系统闹钟变化的事件驱动同步保留（广播零成本）。**教训：所谓「去重」若发生在昂贵操作之后，等于没去重。**
+
 ---
 
 ## 6. 已知坑位与排查手册（接手必读）
@@ -433,6 +448,7 @@ OPPO 健康侧「微信运动」绑定对第三方设备存在宿主校验（读
 | 模块整体「突然失效」 | `BetaPolicy.expired()` | `app/build.gradle` 的 `buildConfigField 'long','BETA_EXPIRES_AT_MS','0L'` 必须为 `0L`；改成非 0 且过期会让 `EntryPoint.dispatch()` 直接 return |
 | 权限明明给了还提示没给 | `BLUETOOTH_SCAN` 缺 `neverForLocation`，定位被当硬门槛 | Manifest 已加；运行时只检查 BLE 权限并提供「仍然连接」fallback |
 | 微信打赏不能一键转账 | 微信官方不允许第三方 App 拉起个人收款码收银台 | `wxp://` 定向 `setPackage("com.tencent.mm")` 尝试直达；失败降级「扫一扫 → 相册」。商户 `weixin://wxpay/bizpayurl` 需要预支付订单与白名单，个人码用不了 |
+| 周期闹钟（如工作日）在手环上每天响 | 手环 repeat 位图 0 =「每天」（D11），旧版恰好写 0 | 1.3.3：时钟进程 hook 读自家闹钟表推快照，`AlarmBridge#bandRepeatFor()` 映射重复规则；若仍不对，看 LSPosed 日志 `CLOCK_ALARMS_SCHEMA` 行确认列名后校准 `ClockAlarmHook` 的解析 |
 | 改了代码但没生效 | 改到了死代码 | 见 §3.2：先确认类是否在 Manifest / `BandSyncService` 引用链上 |
 
 ---
@@ -492,7 +508,7 @@ OPPO 健康侧「微信运动」绑定对第三方设备存在宿主校验（读
 
 - [ ] `git status` 干净；`build.yml` 与 `release.yml` 最近一次运行全绿。
 - [ ] `bash ./selftest.sh` 298 项通过；`build.yml` 全绿。
-- [ ] `app/build.gradle` / `module.prop` / `strings.xml` / `build.yml` / `README.md` / `HANDOFF.md` 版本号一致（v1.3.2 / versionCode 14 / `o2o-1.3.2-release`）。
+- [ ] `app/build.gradle` / `module.prop` / `strings.xml` / `build.yml` / `README.md` / `HANDOFF.md` 版本号一致（v1.3.3 / versionCode 15 / `o2o-1.3.3-release`）。
 - [ ] GitHub Release `v1.3.2` 存在，4 个附件齐全（`O2O-v1.3.2-release.apk` + `O2O-latest-release.apk` + `SHA256SUMS.txt` + `MD5SUMS.txt`）；**latest 直链**实测可下载且与版本资产同哈希。
 - [ ] 新旧 APK v2 证书 SHA-256 一致（`fe9078f2…`）。
 - [ ] 真机复验 §5.2 清单（重点：1.3.2 的设备空间卡片 / 手环原图 / 心律失常 / 呼吸暂停 RDI 四项），并把结果回填到 README 与本文。
