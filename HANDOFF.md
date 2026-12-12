@@ -3,7 +3,7 @@
 > **阅读对象**：接手本仓库开发 / 维护的工程师（或下一次接手的 AI）。
 > **文档目的**：不依赖口述、不翻聊天记录，读完本文即可知道「这个项目是什么、为什么存在、怎么跑起来、代码在哪、已经做到哪一步、下一步该干什么」，以及**哪些路已经走过并被证明是死路（§5.5，务必先读）**。
 > **版本基线**：`v1.3.4` / `versionCode 16`（2026-12-12：**包名迁移** `io.github.huaweiband2oplus.bridge` → `io.github.lynnhou.bridge`，为进入 LSPosed 官方模块库；1.3.3 及更早需先卸载再装）；上一版 `v1.3.3` / `versionCode 15`（2026-12-12：闹钟自动同步频率可设置、未变化零 BLE 流量；周期闹钟按原重复规则同步，修「工作日闹钟变每天响」，见 D11/D12）；上一版 `v1.3.2` / `versionCode 14`（2026-12-11：设备空间三层防消失 + 心律失常激活 + 呼吸暂停筛查 + RDI 同步 + 永久 latest 直链）。
-> **正式版下载**：永久最新版 `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`（固定名资产，每次发新版自动指向最新，镜像 `https://gh-proxy.com/https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`）；固定版本页 [Releases · v1.3.2](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.2)。
+> **正式版下载**：永久最新版 `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`（固定名资产，每次发新版自动指向最新，镜像 `https://gh-proxy.com/https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`）；固定版本页 [Releases · v1.3.4](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.4)。`n> **LSPosed 官方模块库**：已提交注册（仓库 `Xposed-Modules-Repo/io.github.lynnhou.bridge`，release `16-1.3.4` 带 APK，机器人自动登记）；**仓库 description 待补**（组织仓库 API 改不了，需浏览器 Settings 页或联系官方），补上后约 3 个工作日出现在 LSPosed 管理器。
 > **配套文档**：面向使用者的安装与功能说明见 [`README.md`](README.md)；本文面向开发者，两篇内容不重复。
 > **开源协议**：AGPL-3.0-or-later，第三方来源见 `NOTICE.md`。本项目由 AI 辅助开发，非华为 / OPPO 官方产品，未获任何厂商授权。
 
@@ -296,6 +296,7 @@ storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android'
 | 渠道 | 地址 / 方式 |
 |---|---|
 | **永久最新版直链（推荐给所有用户）** | `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk` —— 固定名资产，发新版自动指向最新；镜像 `https://gh-proxy.com/…`（同路径前缀替换） |
+| **LSPosed 官方模块库** | Xposed-Modules-Repo/io.github.lynnhou.bridge（发新版后在此建带 APK 的 release，tag 版本号-版本名，机器人自动登记进模块库；主仓库 latest 直链不受影响） |
 | GitHub Release（固定版本） | `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.2` → 下载 `O2O-v1.3.2-release.apk` + `SHA256SUMS.txt` / `MD5SUMS.txt` |
 | CI 工件 | Actions → 对应 run → `o2o-1.3.2-release` |
 | nightly.link（免登录） | `https://nightly.link/lynnhou/HuaweiBandOPlusBridge/workflows/build/master/o2o-1.3.2-release.zip` |
@@ -518,6 +519,7 @@ LSPosed 官方模块库（Xposed-Modules-Repo）要求 Application ID 为 io.git
 - [ ] GitHub Release `v1.3.2` 存在，4 个附件齐全（`O2O-v1.3.2-release.apk` + `O2O-latest-release.apk` + `SHA256SUMS.txt` + `MD5SUMS.txt`）；**latest 直链**实测可下载且与版本资产同哈希。
 - [ ] 新旧 APK v2 证书 SHA-256 一致（`fe9078f2…`）。
 - [ ] 真机复验 §5.2 清单（重点：1.3.2 的设备空间卡片 / 手环原图 / 心律失常 / 呼吸暂停 RDI 四项），并把结果回填到 README 与本文。
+- [ ] LSPosed 模块库仓库 `Xposed-Modules-Repo/io.github.lynnhou.bridge`：description 非空 + release 带 APK（发新版后同步建 release，tag `版本号-版本名`）；约 3 个工作日在 LSPosed 管理器可见。
 - [ ] 新接手人已读 §1、§3.2（死代码警告）、**§5.5（弯路记录）**、§6（坑位表）。
 
 ---
