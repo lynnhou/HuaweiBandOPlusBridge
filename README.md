@@ -141,6 +141,7 @@ WatchLink（[io.github.maimaiguanfan.watchlink](https://modules.lsposed.org/modu
 ## 安装与升级
 
 1. **永久最新版下载（固定链接，发布新版后自动指向最新）**：`https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk` —— 任何人可直接下载，无需登录；GitHub 直连慢时可用镜像 `https://gh-proxy.com/https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`。
+   - **LSPosed 官方模块库**（注册中，约 3 个工作日内可见）：Xposed-Modules-Repo/io.github.lynnhou.bridge，release 同步本仓库版本；模块库下载走 LSPosed 管理器 → 模块仓库。
 2. 或到 **GitHub Releases** 的 [`v1.3.4`](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.4) 页面下载 `O2O-v1.3.4-release.apk`（页面同时提供 `SHA256SUMS.txt` / `MD5SUMS.txt` 校验和）；也可下载 GitHub Actions 最新工件 **`o2o-1.3.4-release`** 中的 `app-release.apk`。
 2. 从 3.4.0 / 1.0.0 / 1.0.1 / 1.1.0 / 1.2.0 **直接覆盖安装**即可：共用同一固定签名，配对密钥、OPPO 绑定 ID、历史数据全部保留，`BootReceiver` 会自动恢复桥接。
    - 来自 3.3.0 或更早（当时每次 CI 签名不同）需**仅卸载一次**旧版再装。
@@ -232,6 +233,21 @@ GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据�
 **不可迁移 / 未实现**：表端止闹与延后反控、倒计时、实况窗、日历强提醒、游戏闪回、Wi-Fi 同步、运动健康后台净化、停止短视频 / 直播。原因见上方 WatchLink 对照表。
 
 **其他限制**：一次只能有一个 App 连手环；运动段是推断；天气图标为近似映射；手表与手环共用 BLE 路径，但各型号固件对能力清单 / 天气包的兼容性尚未逐台验证；固件升级可能改变私有协议；设备图为内置示意图，非官方产品照。
+
+---
+
+## 版本
+
+- **1.3.4** — 包名迁移 io.github.lynnhou.bridge（进入 LSPosed 官方模块库；1.3.3 及更早需先卸载再装）；闹钟自动同步频率可设置（默认 60 分钟，未变化零蓝牙流量）+ 周期闹钟按原重复规则同步；实时映射与频率互斥
+- **1.3.3** — 闹钟耗电优化 + 工作日闹钟修复（repeat=0=每天）
+- **1.3.2** — 设备空间卡片三层防消失 + 手环原图；心律失常激活开关；睡眠呼吸暂停筛查 + RDI
+- **1.3.1** — ColorOS 圆角弹窗、纯应用内夜间模式、首页宽度对齐
+- **1.3.0** — 设置页、暗色/亮色、8 种顶栏色、日志保留、二级页、流水导航
+- **1.2.0** — 闹钟实时映射、健康检测能力、24/8 天气、设备空间、时间线日志
+- **1.1.0** — 0x08 闹钟协议、互联能力、压力开关、Open-Meteo、Band 9–11
+- **1.0.x** — 持久连接、压力写入、音乐控制、固定签名
+
+> **发新版后同步 LSPosed 模块库**：在 Xposed-Modules-Repo/io.github.lynnhou.bridge 建带 APK 的 release（tag 版本号-版本名，如 17-1.3.5），机器人自动登记进官方模块库；主仓库 release 的 latest 直链自动指向新版，无需改动。
 
 ---
 
