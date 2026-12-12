@@ -61,8 +61,12 @@ public final class PhoneAlarmProvider extends ContentProvider {
                     io.github.huaweiband2oplus.bridge.SyncLog.append(getContext(), "alarm",
                             "收到时钟闹钟快照（" + count + " 个）· 重复规则已记录");
                     // 监控关闭（仅手动）时不自动同步：快照存好，等用户点「立即同步闹钟」。
-                    if (io.github.huaweiband2oplus.bridge.BridgePrefs
-                            .alarmSyncIntervalMin(getContext()) > 0) {
+                    // 但实时映射开启时永远自动同步（事件驱动）。
+                    boolean monitorOn = io.github.huaweiband2oplus.bridge.BridgePrefs
+                            .alarmMirror(getContext())
+                            || io.github.huaweiband2oplus.bridge.BridgePrefs
+                                    .alarmSyncIntervalMin(getContext()) > 0;
+                    if (monitorOn) {
                         io.github.huaweiband2oplus.bridge.AlarmBridge.syncNow(getContext());
                     }
                 } finally {
