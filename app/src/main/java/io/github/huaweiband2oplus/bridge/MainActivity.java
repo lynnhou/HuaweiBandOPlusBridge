@@ -112,6 +112,8 @@ public class MainActivity extends AppCompatActivity {
     private View bottomNav;
     private View navIndicator;
     private View pages;
+    /** The alarm auto-sync cadence row; greyed out while the realtime mirror is on. */
+    private View alarmIntervalRow;
     private ScrollView rootScroll;
     private TextView headerTitle;
 
@@ -410,13 +412,22 @@ public class MainActivity extends AppCompatActivity {
                 true, () -> BridgePrefs.alarmMirror(this), v -> {
                     BridgePrefs.setAlarmMirror(this, v);
                     if (v) AlarmBridge.syncNow(this);
+                    refresh();     // 1.3.3: lock/unlock the cadence row immediately
                 }, null);
-        // 1.3.3: configurable auto-sync cadence. The old 60 s heartbeat did a full BLE
-        // 0x08 read round-trip on every pass; now periodic passes with an unchanged
-        // alarm cost zero BLE traffic, and 0 = off keeps only manual + connect-time sync.
+        // 1.3.3: configurable auto-sync cadence, mutually exclusive with the realtime
+        // mirror above. While the mirror is on, the cadence is event-driven and locked;
+        // turning the mirror off unlocks the cadence (interval or manual-only).
         addRow(alarm, R.drawable.ic_link,
                 getString(R.string.alarm_interval), getString(R.string.alarm_interval_desc),
-                false, null, null, () -> showAlarmIntervalDialog());
+                false, null, null, () -> {
+                    if (BridgePrefs.alarmMirror(this)) {
+                        Toast.makeText(this, R.string.alarm_interval_locked_by_mirror,
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    showAlarmIntervalDialog();
+                });
+        alarmIntervalRow = alarm.getChildAt(alarm.getChildCount() - 1);
         addRow(alarm, R.drawable.ic_link,
                 getString(R.string.alarm_sync_now), getString(R.string.alarm_sync_now_desc),
                 false, null, null, () -> {
@@ -1342,7 +1353,6 @@ public class MainActivity extends AppCompatActivity {
     private void refresh() {
         boolean running = BandSyncService.isRunning();
         String error = BridgePrefs.error(this);
-
         // Clear loading state on button
         startButton.setTag(null);
         startButton.setEnabled(true);
@@ -1361,6 +1371,19 @@ public class MainActivity extends AppCompatActivity {
 
         String headline = BridgePrefs.headline(this);
         statusHeadline.setText(headline.isEmpty() ? BridgePrefs.status(this) : headline);
+
+        // 1.3.3: realtime mirror ON locks the sync cadence (greyed out); OFF unlocks it.
+        View intervalRow = alarmIntervalRow;
+        if (intervalRow != null) {
+            boolean mirrorOn = BridgePrefs.alarmMirror(this);
+            intervalRow.setAlpha(mirrorOn ? 0.4f : 1f);
+            TextView intervalDesc = intervalRow.findViewById(R.id.row_desc);
+            if (intervalDesc != null) {
+                intervalDesc.setText(mirrorOn
+                        ? getString(R.string.alarm_interval_locked_by_mirror_desc)
+                        : getString(R.string.alarm_interval_desc));
+            }
+        }
 
         String device = BridgePrefs.device(this);
         deviceName.setText(device.isEmpty() ? getString(R.string.device_none) : device);
