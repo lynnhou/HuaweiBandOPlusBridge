@@ -411,6 +411,12 @@ public class MainActivity extends AppCompatActivity {
                     BridgePrefs.setAlarmMirror(this, v);
                     if (v) AlarmBridge.syncNow(this);
                 }, null);
+        // 1.3.3: configurable auto-sync cadence. The old 60 s heartbeat did a full BLE
+        // 0x08 read round-trip on every pass; now periodic passes with an unchanged
+        // alarm cost zero BLE traffic, and 0 = off keeps only manual + connect-time sync.
+        addRow(alarm, R.drawable.ic_link,
+                getString(R.string.alarm_interval), getString(R.string.alarm_interval_desc),
+                false, null, null, () -> showAlarmIntervalDialog());
         addRow(alarm, R.drawable.ic_link,
                 getString(R.string.alarm_sync_now), getString(R.string.alarm_sync_now_desc),
                 false, null, null, () -> {
@@ -670,6 +676,30 @@ public class MainActivity extends AppCompatActivity {
             list.addView(row);
         }
         dialog.show();
+    }
+
+    private void showAlarmIntervalDialog() {
+        final int[] minutes = {5, 15, 30, 60, 0};
+        CharSequence[] labels = {
+                getString(R.string.alarm_interval_5m),
+                getString(R.string.alarm_interval_15m),
+                getString(R.string.alarm_interval_30m),
+                getString(R.string.alarm_interval_60m),
+                getString(R.string.alarm_interval_off),
+        };
+        int current = BridgePrefs.alarmSyncIntervalMin(this);
+        int checked = 3;
+        for (int i = 0; i < minutes.length; i++) if (minutes[i] == current) checked = i;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.alarm_interval_dialog_title)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    BridgePrefs.setAlarmSyncIntervalMin(this, minutes[which]);
+                    AlarmBridge.applyMonitorMode(this);
+                    d.dismiss();
+                    refresh();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void showLogRetentionDialog() {
