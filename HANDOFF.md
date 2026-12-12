@@ -428,7 +428,7 @@ OPPO 健康侧「微信运动」绑定对第三方设备存在宿主校验（读
 旧版每 60 秒「心跳去重」一次，但每次都先 `session.readAlarms()`（BLE 0x08 全量读）再本地比对签名——**去重发生在一轮真实 BLE 读写之后**，1440 次/天的 BLE 往返才是真耗电。修复：①先本地算签名，未变化直接返回（零 BLE）；②间隔用户可设（默认 60 分钟，可关闭仅手动）；③系统闹钟变化的事件驱动同步保留（广播零成本）。**教训：所谓「去重」若发生在昂贵操作之后，等于没去重。**
 **D13. 包名迁移进 LSPosed 模块库 —— 已完成（1.3.4）**
 
-LSPosed 官方模块库（Xposed-Modules-Repo）要求 Application ID 为 io.github.{github 用户名}.应用名（反向域名须为作者所有）。原包名 io.github.huaweiband2oplus.bridge 被机器人拒（submission issue #3100 已关闭）。1.3.4 迁移到 io.github.lynnhou.bridge：全局目录重命名 + 181 个文件字符串替换（包名贯穿 applicationId/namespace/Java 包/Provider authority/proguard keep/java_init.list）。**代价：Android 视为全新应用，旧用户必须卸载重装一次（配对丢失）**——发版说明与 README 顶部均有醒目警示。提交流程：submission issue（[submission] io.github.lynnhou.bridge）→ 机器人建仓 → 传 SUMMARY + README → 带 APK 的 release（tag [versionCode]-[versionName]，机器人自动登记进 LSPosed 模块库）。**教训：进官方模块库的门槛是包名规范，不是代码质量；迁移包名是一次性大版本动作，提前规划。**
+LSPosed 官方模块库（Xposed-Modules-Repo）要求 Application ID 为 io.github.{github 用户名}.应用名（反向域名须为作者所有）。原包名 io.github.huaweiband2oplus.bridge 被机器人拒（submission issue #3100 已关闭）。1.3.4 迁移到 io.github.lynnhou.bridge：全局目录重命名 + 181 个文件字符串替换（包名贯穿 applicationId/namespace/Java 包/Provider authority/proguard keep/java_init.list）。**代价：Android 视为全新应用，旧用户必须卸载重装一次（配对丢失）**——发版说明与 README 顶部均有醒目警示。提交流程（已完成 2026-12-12）：submission issue #3101 → 机器人建仓 Xposed-Modules-Repo/io.github.lynnhou.bridge → 传 SUMMARY + README → release 16-1.3.4 带 APK（机器人自动登记进 LSPosed 模块库，约 3 个工作日内在 LSPosed 管理器可见）。注意：机器人给作者发 maintainer 邀请，需作者接受后才能写入仓库。**教训：进官方模块库的门槛是包名规范，不是代码质量；迁移包名是一次性大版本动作，提前规划。**
 
 
 ---
