@@ -1,4 +1,4 @@
-# O2O · 华为穿戴 → OPPO 健康（1.3.3 正式版）
+# O2O · 华为穿戴 → OPPO 健康（1.3.3）
 
 > **O2O** = O 到 O 的桥接：一端 HarmonyOS 穿戴（华为手环 / 手表），一端 OPPO 健康。
 
@@ -102,7 +102,7 @@
 | 增加华为手表支持 | 与手环同一套支持：补齐 WATCH GT 2–7 / Pro、WATCH 3/4/5 / Pro、Ultimate / Ultimate 2、WATCH D/D2、WATCH FIT 1–4 的代号与中文名；`watchForm()` 覆盖 FIT 与手表硬件码；新增 3 张内置模拟图 `huawei_watch_gt / _fit / _ultimate`，`deviceImage()` 按系列取图；`DeviceImageStore` 提升 `PICK` 版本并按 asset 名校验，确保已注册设备换图 |
 | Root 增强没有具体操作 | 改为**独立的二级页面**，8 个条目每个都真正执行一条命令并回显结果：一键授权、停用 / 卸载 / 恢复华为运动健康、重启 OPPO 健康、刷新设备空间卡片、压力校准、立即同步闹钟 |
 
-1.1.0 已交付：华为 0x08 闹钟协议与手机闹钟镜像、WatchLink 可迁移的互联能力（免打扰静默 / 5 秒防轰炸 / 移除同步 / 断连缓存 / 找手机 / 双向低电量 / 入睡联动）、`0x20/0x09` 真实压力开关、Open-Meteo IP 定位兜底、底部液态玻璃导航与 About 页、Band 9–11 代号与模拟图、固定签名正式版。
+1.1.0 已交付：华为 0x08 闹钟协议与手机闹钟镜像、WatchLink 可迁移的互联能力（免打扰静默 / 5 秒防轰炸 / 移除同步 / 断连缓存 / 找手机 / 双向低电量 / 入睡联动）、`0x20/0x09` 真实压力开关、Open-Meteo IP 定位兜底、底部液态玻璃导航与 About 页、Band 9–11 代号与模拟图、固定签名覆盖升级不掉配对。
 
 ---
 
@@ -213,7 +213,7 @@ bash ./selftest.sh                    # 协议层离线自测，298 项，无需
 
 GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据、内置 Band 9/10/11 与 WATCH GT/FIT/Ultimate 共 7 张设备图、2 张打赏收款码、ColorOS 开关与时间线日志资源、暗色模式 `values-night` / `drawable-night` / `color-night` 变体、DayNight 主题、1.3.1 的 `ColorOSDialog` 圆角弹窗资源与「应用内夜间模式、无 `setDefaultNightMode`」约束、版本号一致性、预测性返回配置、相册写入权限与固定签名证书，最后上传 `o2o-1.3.3-release`。
 
-> **正式版发布**：`.github/workflows/release.yml` 会在推 `v*` tag、手动运行 workflow，或 master 提交信息含 `[release]` 时，用仓库内固定密钥构建 APK 并创建 / 更新 GitHub Release，附带 APK 与 SHA256 / MD5 校验和。本机无 `gh` / token 时统一走 CI 发布，详见 `HANDOFF.md` §4.4–§4.5。
+> **发布**：`.github/workflows/release.yml` 会在推 `v*` tag、手动运行 workflow，或 master 提交信息含 `[release]` 时，用仓库内固定密钥构建 APK 并创建 / 更新 GitHub Release，附带 APK 与 SHA256 / MD5 校验和。本机无 `gh` / token 时统一走 CI 发布，详见 `HANDOFF.md` §4.4–§4.5。
 >
 > `app/o2o-debug.keystore` 是仓库内提交的自分发密钥，debug 与 release 共用，保证覆盖升级不掉配对；**切勿用于应用商店正式发布**。
 
