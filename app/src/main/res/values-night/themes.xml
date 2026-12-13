@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 1.3.1: dark counterpart of ColorOSDialog. The app runs on a DayNight theme, so
+         this file is picked automatically whenever the in-app display mode is dark. -->
+    <style name="ColorOSDialog" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/dialog_bg</item>
+        <item name="android:backgroundDimAmount">0.55</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+        <item name="colorAccent">@color/accent</item>
+        <item name="android:listChoiceIndicatorSingle">@drawable/dlg_radio</item>
+    </style>
+</resources>

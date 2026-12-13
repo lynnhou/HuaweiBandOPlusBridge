@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1.3.1: ColorOS-style rounded card used as the window background of every
+     AlertDialog. Colours are references, so light/dark is resolved at runtime. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@color/surface" />
+    <corners android:radius="28dp" />
+    <stroke android:width="1dp" android:color="@color/divider" />
+    <padding
+        android:left="8dp"
+        android:top="6dp"
+        android:right="8dp"
+        android:bottom="6dp" />
+</shape>

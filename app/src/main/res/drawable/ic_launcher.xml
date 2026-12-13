@@ -1,25 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Legacy / non-adaptive launcher icon. Same white outer ring treatment so the
+     blue HarmonyOS node no longer disappears into the blue background. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="48dp"
     android:height="48dp"
     android:viewportWidth="48"
     android:viewportHeight="48">
+    <path android:fillColor="#0A59F7" android:pathData="M0,0h48v48h-48z"/>
+    <path android:fillColor="#3D7BFF" android:pathData="M0,30h48v18h-48z"/>
     <path
-        android:fillColor="#3A7AFE"
-        android:pathData="M0,0h48v48h-48z"/>
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.6"
+        android:strokeLineCap="round"
+        android:pathData="M15,27 C19,18 29,18 33,27"/>
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M24,12
-        m-10,0
-        a10,10 0 1,0 20,0
-        a10,10 0 1,0 -20,0" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M24,27
-        L24,38" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M18,33
-        L24,38
-        L30,33" />
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M18,24 L18,29 M30,24 L30,29"/>
+    <path android:fillColor="#FFD54A" android:pathData="M24,20.5 m-1.6,0 a1.6,1.6 0 1,0 3.2,0 a1.6,1.6 0 1,0 -3.2,0"/>
+    <!-- HarmonyOS: white outer ring + blue core -->
+    <path android:fillColor="#FFFFFF" android:pathData="M15,27 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
+    <path android:fillColor="#0A59F7" android:pathData="M15,27 m-2.7,0 a2.7,2.7 0 1,0 5.4,0 a2.7,2.7 0 1,0 -5.4,0"/>
+    <!-- OPPO: white outer ring + green core -->
+    <path android:fillColor="#FFFFFF" android:pathData="M33,27 m-5,0 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"/>
+    <path android:fillColor="#25B865" android:pathData="M33,27 m-2.7,0 a2.7,2.7 0 1,0 5.4,0 a2.7,2.7 0 1,0 -5.4,0"/>
 </vector>
