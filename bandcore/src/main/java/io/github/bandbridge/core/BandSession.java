@@ -1177,15 +1177,20 @@ public final class BandSession {
     }
 
     /** 激活（切换到）一个已安装的表盘：27/03 operation 1。 */
-    public boolean activateWatchface(int faceId, String version) {
-        if (phase != PHASE_READY) return false;
+    /** 激活（切换到）一个已安装的表盘：27/03 operation 1。返回 null=未连接，""=成功，否则失败原因。 */
+    public String activateWatchface(int faceId, String version) {
+        if (phase != PHASE_READY) return "手环未连接";
         try {
             HuaweiPacket resp = runner.call(new Watchface.WatchfaceOperation.Request(runner.params(), faceId, version, 1, null), 6000, "wf activate");
-            Probe.post("hwface", "activate | resp=" + (resp == null ? "null" : "ok"));
-            return resp != null;
+            if (resp == null) return "切换无响应";
+            HuaweiTLV t = resp.getTlv();
+            int status = t == null ? 0 : t.getAsInteger(0x7f, 0);
+            Probe.post("hwface", "activate | status=" + status);
+            if (status != 0 && status != 0x100000) return "手环拒绝切换（status=" + status + "，可能校验签名或该表盘不可切换）";
+            return "";
         } catch (Throwable failure) {
             Probe.post("hwface", "activate fail | " + failure.getClass().getSimpleName());
-            return false;
+            return "切换异常：" + failure.getClass().getSimpleName();
         }
     }
 

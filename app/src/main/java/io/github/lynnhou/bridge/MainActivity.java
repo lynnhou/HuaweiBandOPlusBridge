@@ -492,14 +492,6 @@ public class MainActivity extends AppCompatActivity {
                     BridgePrefs.setArrhythmiaSwitch(this, v);
                     applyHealth(3, v);
                 }, null);
-        // 1.3.2: band-side sleep-apnea screening (TruSleep 4.0 on Band 9, medical certified):
-        // enable the screening + sleep breathing switches the way Huawei Health does.
-        addRow(health, R.drawable.ic_moon,
-                getString(R.string.health_apnea), getString(R.string.health_apnea_desc),
-                true, () -> BridgePrefs.sleepApneaSwitch(this), v -> {
-                    BridgePrefs.setSleepApneaSwitch(this, v);
-                    applyHealth(4, v);
-                }, null);
 
         buildSettingsRows();
         buildRootRows();
@@ -863,9 +855,13 @@ public class MainActivity extends AppCompatActivity {
                                 int id;
                                 try { id = Integer.parseInt(o.optString("fileName").split("_")[0]); }
                                 catch (Throwable bad) { return; }
-                                band.activateWatchface(id, o.optString("version"));
-                                postToast(getString(R.string.watchface_switch_activated,
-                                        o.optString("fileName")));
+                                String result = band.activateWatchface(id, o.optString("version"));
+                                if (result == null || result.isEmpty()) {
+                                    postToast(getString(R.string.watchface_switch_activated,
+                                            o.optString("fileName")));
+                                } else {
+                                    postToast(result);
+                                }
                             })
                             .show();
                 });
@@ -1765,8 +1761,7 @@ public class MainActivity extends AppCompatActivity {
         // Software-side health switches: what will be re-sent on every connect.
         boolean healthOn = BridgePrefs.stressSwitch(this)
                 && BridgePrefs.healthSensors(this) && BridgePrefs.healthFeatures(this)
-                && BridgePrefs.arrhythmiaSwitch(this)
-                && BridgePrefs.sleepApneaSwitch(this);
+                && BridgePrefs.arrhythmiaSwitch(this);
         rows.add(new DiagRow(healthOn ? STATE_OK : STATE_WARN, R.drawable.ic_pulse,
                 getString(R.string.section_health),
                 getString(healthOn ? R.string.diag_health_all_on : R.string.diag_health_partial),
@@ -1793,15 +1788,18 @@ public class MainActivity extends AppCompatActivity {
         rows.add(new DiagRow(arhyState, R.drawable.ic_pulse,
                 getString(R.string.health_arrhythmia), arhyDesc, chipText(arhyState)));
 
-        // Sleep-apnea screening: hardware capability bit 107 (Band 9 TruSleep 4.0 has it),
-        // then the nightly RDI (respiratory disturbance index) + snore frequency the band
-        // measured, written to OPPO Health's sleep data alongside the breath rate.
+        // Sleep-apnea RDI: readout of the band's own self-test (TruSleep file). OPPO Health's
+        // apnea module only feeds on its own watch data — we cannot bridge it — so this is
+        // informational only, no switch (1.3.5 decision).
         int apneaState;
         String apneaDesc;
         if (live == null || !live.isReady()) {
             apneaState = STATE_OFF;
             apneaDesc = getString(R.string.diag_apnea_hw_unknown);
-        } else if (live.bandSupportsSleepApnea()) {
+        } else if (!live.bandSupportsSleepApnea()) {
+            apneaState = STATE_OFF;
+            apneaDesc = getString(R.string.diag_apnea_hw_no);
+        } else {
             int rdi = BridgePrefs.sleepApneaRdi(this);
             if (rdi >= 0) {
                 apneaState = STATE_OK;
@@ -1809,20 +1807,15 @@ public class MainActivity extends AppCompatActivity {
                         : rdi >= 5 ? getString(R.string.diag_apnea_rdi_mid)
                         : getString(R.string.diag_apnea_rdi_low);
                 apneaDesc = getString(R.string.diag_apnea_rdi, rdi, level,
-                        BridgePrefs.sleepApneaSnore(this));
-            } else if (BridgePrefs.sleepApneaSwitch(this)) {
-                apneaState = STATE_WARN;
-                apneaDesc = getString(R.string.diag_apnea_none);
+                        BridgePrefs.sleepApneaSnore(this)) + " · "
+                        + getString(R.string.diag_apnea_oppo_note);
             } else {
-                apneaState = STATE_WARN;
-                apneaDesc = getString(R.string.diag_arrhythmia_off);
+                apneaState = STATE_OFF;
+                apneaDesc = getString(R.string.diag_apnea_none);
             }
-        } else {
-            apneaState = STATE_OFF;
-            apneaDesc = getString(R.string.diag_apnea_hw_no);
         }
         rows.add(new DiagRow(apneaState, R.drawable.ic_moon,
-                getString(R.string.health_apnea), apneaDesc, chipText(apneaState)));
+                getString(R.string.band_apnea_rdi), apneaDesc, chipText(apneaState)));
 
         // Find-phone and band battery are independent of notification access.
         rows.add(new DiagRow(STATE_OK, R.drawable.ic_bell,

@@ -182,7 +182,6 @@ public final class BandSyncService extends Service {
                 case 0 -> s.setStressEnabled(enabled);
                 case 1 -> s.enableHealthSensors(enabled);
                 case 3 -> s.setArrhythmiaEnabled(enabled);
-                case 4 -> s.setSleepApneaEnabled(enabled);
                 default -> enabled && s.uploadHealthFeatures();
             };
         }
@@ -455,18 +454,11 @@ public final class BandSyncService extends Service {
                                     if (BridgePrefs.arrhythmiaSwitch(BandSyncService.this)) {
                                         s.setArrhythmiaEnabled(true);
                                     }
-                                    // 睡眠呼吸暂停筛查：同模式下发筛查 + 睡眠呼吸监测两条开关
-                                    // （GB HuaweiDataSyncSleepApnea；手环 9 TruSleep 4.0 支持）。
-                                    if (BridgePrefs.sleepApneaSwitch(BandSyncService.this)) {
-                                        s.setSleepApneaEnabled(true);
-                                    }
                                 }
                                 SyncLog.append(BandSyncService.this, "health",
                                         "连接就绪 · 已按设置下发健康传感器与脉搏波/心律失常能力清单"
                                         + (BridgePrefs.arrhythmiaSwitch(BandSyncService.this)
-                                                ? "与心律失常分析开关" : "")
-                                        + (BridgePrefs.sleepApneaSwitch(BandSyncService.this)
-                                                ? "与睡眠呼吸暂停筛查开关" : ""));
+                                                ? "与心律失常分析开关" : ""));
                                 HuaweiWeatherSource.requestRefresh(BandSyncService.this);
                                 HuaweiWeatherSource.refreshForecast(BandSyncService.this);
                                 // Re-send the user's stress switch every session, like Huawei Health does.

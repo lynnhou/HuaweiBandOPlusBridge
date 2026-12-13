@@ -285,8 +285,8 @@
     <string name="health_features_desc">重新上传 feature_CN_device.txt 能力清单，包含 com.huawei.health.pwvdetection 与 com.huawei.watch.health.arrhythmia，让手环显示对应研究入口</string>
     <string name="health_arrhythmia">脉搏波心律失常分析</string>
     <string name="health_arrhythmia_desc">能力清单上传后下发激活 / 自动检测 / 提醒三条开关（DataSync 900300004/002/009），手环端周期测量与异常提醒无需华为运动健康激活</string>
-    <string name="health_apnea">睡眠呼吸暂停筛查</string>
-    <string name="health_apnea_desc">能力清单上传后下发筛查 + 睡眠呼吸监测两条开关（DataSync 900300007/008，手环 9 TruSleep 4.0 支持），夜间自动筛查；呼吸暂停指数（RDI）与打鼾频率见诊断页</string>
+    <string name="band_apnea_rdi">睡眠呼吸暂停 RDI（手环自测）</string>
+    <string name="diag_apnea_oppo_note">OPPO 健康不展示此数据（其呼吸暂停模块仅服务自家手表）</string>
     <string name="health_switch_pending">手环未连接，设置已保存，下次连接时自动重发</string>
     <string name="health_switch_failed">下发失败，设置已保存，下次连接时会自动重试</string>
     <string name="diag_health_all_on">压力 / 传感器 / 能力清单 / 心律失常 / 呼吸暂停均开启 · 每次连接会重发</string>
