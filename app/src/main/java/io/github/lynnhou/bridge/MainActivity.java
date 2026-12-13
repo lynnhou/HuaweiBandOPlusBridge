@@ -439,15 +439,10 @@ public class MainActivity extends AppCompatActivity {
         addRow(alarm, R.drawable.ic_info,
                 getString(R.string.alarm_read_only), getString(R.string.alarm_read_only_desc),
                 false, null, null, () -> readAlarms(true));
-        // 1.3.5: 本地表盘安装（脱离华为运动健康/应用市场）：选 .hwt 文件 → 解包 → 0x27/0x28 握手安装。
-        // 签名校验位由手环能力位决定，诊断页如实显示；装不上会明确回报原因。
+        // 1.3.6: 表盘管理（尚未开发）—— 安装与切换功能待完善，入口在此。
         addRow(alarm, R.drawable.ic_device,
-                getString(R.string.watchface_title), getString(R.string.watchface_desc),
-                false, null, null, () -> openWatchfacePicker());
-        // 1.3.5: 表盘切换：列出手环已装表盘，点选即激活（27/03 op 1）。配合「本地表盘安装」使用。
-        addRow(alarm, R.drawable.ic_clock,
-                getString(R.string.watchface_switch), getString(R.string.watchface_switch_desc),
-                false, null, null, () -> showWatchfaceListDialog());
+                getString(R.string.watchface_manage), getString(R.string.watchface_manage_desc),
+                false, null, null, () -> showWatchfaceManageDialog());
 
         // --- the three linked capabilities, now real ColorOS switches ---
         LinearLayout linked = findViewById(R.id.rows_linked);
@@ -820,6 +815,22 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** 表盘切换：读手环已装表盘列表，点选即激活。 */
+    /** 表盘管理对话框（尚未开发）：安装 + 切换入口集中在此，标注功能待完善。 */
+    private void showWatchfaceManageDialog() {
+        BandSession s = BandSyncService.session();
+        if (s == null || !s.isReady()) {
+            Toast.makeText(this, R.string.watchface_need_connect, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.watchface_manage_title)
+                .setMessage(R.string.watchface_not_developed)
+                .setPositiveButton(R.string.watchface_install_now, (d, which) -> openWatchfacePicker())
+                .setNeutralButton(R.string.watchface_switch_now, (d, which) -> showWatchfaceListDialog())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private void showWatchfaceListDialog() {
         BandSession s = BandSyncService.session();
         if (s == null || !s.isReady()) {

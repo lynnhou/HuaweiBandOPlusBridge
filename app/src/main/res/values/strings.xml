@@ -256,6 +256,12 @@
     <string name="alarm_read_only">读取手环闹钟</string>
     <string name="watchface_title">本地表盘安装</string>
     <string name="watchface_desc">选一个华为表盘包（.hwt zip）装入手环，脱离华为运动健康 / 应用市场。教程：① 从华为运动健康里装过一次表盘后导出 .hwt（或主题社区下载），是 zip 包（description.xml + com.huawei.watchface）；② 点本行选文件，自动解包并握手安装；③ 若手环校验华为签名（诊断页 hwface 日志看「签名校验=开」），未签名表盘会被删——此时该固件暂不支持脱离安装</string>
+    <string name="watchface_manage">表盘管理（尚未开发）</string>
+    <string name="watchface_manage_desc">本地表盘安装与切换功能待完善，入口集中在此</string>
+    <string name="watchface_manage_title">表盘管理</string>
+    <string name="watchface_not_developed">⚠️ 该功能尚未开发完成：本地表盘安装与切换目前无法可靠使用（手环签名校验等原因），后续版本完善。</string>
+    <string name="watchface_install_now">本地表盘安装</string>
+    <string name="watchface_switch_now">切换已装表盘</string>
     <string name="watchface_switch">切换已装表盘</string>
     <string name="watchface_switch_desc">列出手环已安装的表盘，点选即切换为当前表盘（先通过「本地表盘安装」装入新表盘）</string>
     <string name="watchface_switch_title">选择当前表盘</string>
@@ -327,7 +333,7 @@
     <string name="root_act_alarm_desc">强制把当前手机下一闹钟写入手环 1 号槽，不等待 60 秒心跳</string>
 
     <!-- ===== 1.2.0: about ===== -->
-    <string name="about_version">版本 1.3.5（versionCode 17）· 覆盖安装保留配对与历史数据</string>
+    <string name="about_version">版本 1.3.6（versionCode 18）· 覆盖安装保留配对与历史数据</string>
 
     <!-- ===== 1.3.0: header / navigation ===== -->
     <string name="back">返回</string>
