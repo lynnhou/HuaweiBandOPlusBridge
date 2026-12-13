@@ -16,14 +16,15 @@ import org.json.JSONObject;
 /**
  * Optional sleep linkage: when the band records a new sleep night, pause media and (only when
  * the user granted Do Not Disturb access) switch the phone to alarms-only. Restored the next
- * morning by a low-frequency alarm. Off by default.
+ * morning by a PERIODIC alarm that re-checks every 30 minutes — independent of band connection.
  */
 public final class SleepAutomation {
     private static final String TAG = "HuaweiOplusBridge";
     private static final String PREF = "o2o_sleep";
-    /** Restore shortly after the band-reported wake time; the alarm is only a backstop. */
     private static final long WAKE_BUFFER_MS = 10L * 60_000L;
     private static final long BACKSTOP_MS = 9L * 3_600_000L;
+    /** Periodic re-check interval: every 30 minutes until restored. */
+    private static final long RECHECK_MS = 30L * 60_000L;
 
     private SleepAutomation() {}
 
@@ -42,7 +43,6 @@ public final class SleepAutomation {
         if (newest <= 0 || newest == p.getLong("lastNight", 0)) return;
         if (System.currentTimeMillis() - newest > 36L * 3_600_000L) return;
         p.edit().putLong("lastNight", newest).apply();
-        // 记住醒来时间，恢复按它调度（而不是固定 9 小时）
         if (newestWake > 0) p.edit().putLong("wakeAt", newestWake).apply();
 
         PhoneMediaBridge.pause();
@@ -52,7 +52,7 @@ public final class SleepAutomation {
                 int current = nm.getCurrentInterruptionFilter();
                 p.edit().putInt("previousFilter", current).apply();
                 nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS);
-                scheduleRestore(app);
+                schedulePeriodicCheck(app);
                 Log.i(TAG, "sleep linkage: DND enabled (wake=" + newestWake + ")");
             }
         } catch (Throwable failure) {
@@ -60,17 +60,20 @@ public final class SleepAutomation {
         }
     }
 
-    private static void scheduleRestore(Context app) {
+    /**
+     * Schedule a periodic 30-minute check. The receiver re-checks whether we're past wake time
+     * and still in DND → restore. If not yet past wake time, reschedule for another 30 minutes.
+     * This works even when the band is disconnected.
+     */
+    private static void schedulePeriodicCheck(Context app) {
         try {
-            SharedPreferences p = app.getSharedPreferences(PREF, 0);
-            long wakeAt = p.getLong("wakeAt", 0);
-            long at = wakeAt > 0 ? wakeAt + WAKE_BUFFER_MS : System.currentTimeMillis() + BACKSTOP_MS;
             AlarmManager am = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
             Intent i = new Intent(app, RestoreReceiver.class);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT
                     | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_IMMUTABLE : 0);
             PendingIntent pi = PendingIntent.getBroadcast(app, 22, i, flags);
+            long at = System.currentTimeMillis() + RECHECK_MS;
             if (Build.VERSION.SDK_INT >= 23) am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi);
             else am.set(AlarmManager.RTC_WAKEUP, at, pi);
         } catch (Throwable ignored) { }
@@ -78,29 +81,39 @@ public final class SleepAutomation {
 
     /**
      * 醒来后恢复：已过睡眠数据的醒来时间（且当前还在免打扰）→ 立即恢复。
-     * 由同步循环定期调用，保证即使闹钟恢复失败，下一次数据同步也会纠正。
+     * 由周期闹钟每 30 分钟触发，不依赖手环连接状态。
      */
     public static void checkRestore(Context context) {
         Context app = context.getApplicationContext();
         SharedPreferences p = app.getSharedPreferences(PREF, 0);
         long wakeAt = p.getLong("wakeAt", 0);
         if (wakeAt <= 0) return;
-        if (System.currentTimeMillis() < wakeAt + WAKE_BUFFER_MS) return;
+        if (System.currentTimeMillis() < wakeAt + WAKE_BUFFER_MS) {
+            // 还没到醒来时间，30 分钟后再查
+            schedulePeriodicCheck(app);
+            return;
+        }
         int previous = p.getInt("previousFilter", -1);
+        boolean restored = false;
         try {
             NotificationManager nm = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null && nm.isNotificationPolicyAccessGranted()) {
                 int current = nm.getCurrentInterruptionFilter();
-                // 只在「我们设过免打扰且现在还是免打扰」时恢复，避免动用户手动设置的档位
                 if (previous >= 0 && current == NotificationManager.INTERRUPTION_FILTER_ALARMS) {
                     nm.setInterruptionFilter(previous);
+                    restored = true;
                     Log.i(TAG, "sleep linkage: DND restored after wake");
                 }
             }
         } catch (Throwable ignored) { }
         p.edit().remove("wakeAt").putLong("lastNight", 0).apply();
+        if (!restored) {
+            // 恢复失败（如权限被撤），30 分钟后再试
+            schedulePeriodicCheck(app);
+        }
     }
-    /** Restores the interruption filter the user had before sleep linkage kicked in. */
+
+    /** Periodic restore receiver: fires every 30 min until DND is restored. */
     public static final class RestoreReceiver extends BroadcastReceiver {
         @Override public void onReceive(Context context, Intent intent) {
             checkRestore(context);
