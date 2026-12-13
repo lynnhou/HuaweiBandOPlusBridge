@@ -298,6 +298,14 @@ public final class BridgePrefs {
     }
     public static boolean sleepAutomation(Context context) { return prefs(context).getBoolean("sleepAutomation", false); }
 
+    /** 版本检测主动通知开关（默认开）。 */
+    public static void setUpdateCheckEnabled(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("updateCheck", enabled).apply();
+    }
+    public static boolean updateCheckEnabled(Context context) {
+        return prefs(context).getBoolean("updateCheck", true);
+    }
+
     /** Optional: keep only the newest notification per app while the band is disconnected. */
     public static void setNotifyBuffer(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("notifyBuffer", enabled).apply();

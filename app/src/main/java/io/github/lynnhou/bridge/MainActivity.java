@@ -193,6 +193,8 @@ public class MainActivity extends AppCompatActivity {
         setupPredictiveBack();
         setupNavIndicator();
         refresh();
+        // 版本检测：App 启动后延迟 3 秒，每天最多自动检查一次（发现新版弹窗）。
+        headerView.postDelayed(() -> UpdateChecker.checkAuto(this), 3000L);
         RootEnhancer.probeAsync((root, lines) -> runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
             rootAvailable = root;
@@ -528,6 +530,9 @@ public class MainActivity extends AppCompatActivity {
         addRow(host, R.drawable.ic_info,
                 getString(R.string.settings_about), getString(R.string.settings_about_desc),
                 false, null, null, () -> selectPage(PAGE_ABOUT, true));
+        addRow(host, R.drawable.ic_health,
+                getString(R.string.update_check), getString(R.string.update_check_desc),
+                false, null, null, () -> UpdateChecker.checkManual(this));
         addRow(host, R.drawable.ic_gift,
                 getString(R.string.settings_donate), getString(R.string.settings_donate_desc),
                 false, null, null, () -> selectPage(PAGE_DONATE, true));

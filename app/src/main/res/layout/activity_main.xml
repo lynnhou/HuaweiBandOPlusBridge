@@ -851,7 +851,7 @@
                                 android:background="@drawable/metric_bg"
                                 android:paddingStart="10dp"
                                 android:paddingEnd="10dp"
-                                android:text="@string/about_repo_url"
+                                android:text="@string/about_link_text"
                                 android:textSize="12sp"
                                 android:textColor="@color/accent"
                                 android:clickable="true"

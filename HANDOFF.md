@@ -2,7 +2,7 @@
 
 > **阅读对象**：接手本仓库开发 / 维护的工程师（或下一次接手的 AI）。
 > **文档目的**：不依赖口述、不翻聊天记录，读完本文即可知道「这个项目是什么、为什么存在、怎么跑起来、代码在哪、已经做到哪一步、下一步该干什么」，以及**哪些路已经走过并被证明是死路（§5.5，务必先读）**。
-> **版本基线**：`v1.3.6` / `versionCode 18`（2026-12-13：免打扰醒来恢复修复 + 表盘切换已装表盘；1.3.5 本地表盘安装 0x27/0x28）；上一版 `v1.3.4` / `versionCode 16`；上一版 `v1.3.4` / `versionCode 16`（2026-12-12：**包名迁移** `io.github.huaweiband2oplus.bridge` → `io.github.lynnhou.bridge`，为进入 LSPosed 官方模块库；1.3.3 及更早需先卸载再装）；上一版 `v1.3.3` / `versionCode 15`（2026-12-12：闹钟自动同步频率可设置、未变化零 BLE 流量；周期闹钟按原重复规则同步，修「工作日闹钟变每天响」，见 D11/D12）；上一版 `v1.3.2` / `versionCode 14`（2026-12-11：设备空间三层防消失 + 心律失常激活 + 呼吸暂停筛查 + RDI 同步 + 永久 latest 直链）。
+> **版本基线**：`v1.3.5` / `versionCode 17`（2026-12-13：免打扰醒来恢复修复 + 表盘切换已装表盘 + 本地表盘安装 0x27/0x28 + 版本检测；上一版 `v1.3.4` / `versionCode 16`（包名迁移）；上一版 `v1.3.3` / `versionCode 15`（闹钟耗电优化 + 工作日闹钟修复）；上一版 `v1.3.2` / `versionCode 14`（设备空间三层防消失 + 心律失常激活 + 呼吸暂停筛查 + RDI 同步 + 永久 latest 直链）。
 > **正式版下载**：永久最新版 `https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`（固定名资产，每次发新版自动指向最新，镜像 `https://gh-proxy.com/https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk`）；固定版本页 [Releases · v1.3.4](https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/tag/v1.3.4)。`n> **LSPosed 官方模块库**：已提交注册（仓库 `Xposed-Modules-Repo/io.github.lynnhou.bridge`，release `16-1.3.4` 带 APK，机器人自动登记）；**仓库 description 待补**（组织仓库 API 改不了，需浏览器 Settings 页或联系官方），补上后约 3 个工作日出现在 LSPosed 管理器。
 > **配套文档**：面向使用者的安装与功能说明见 [`README.md`](README.md)；本文面向开发者，两篇内容不重复。
 > **开源协议**：AGPL-3.0-or-later，第三方来源见 `NOTICE.md`。本项目由 AI 辅助开发，非华为 / OPPO 官方产品，未获任何厂商授权。
@@ -358,7 +358,7 @@ v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节�
 | 1.3.0 | 12 | 设置页、暗色/亮色、8 种顶栏色、日志保留、二级页、GitHub 超链接、打赏、流水导航 |
 | 1.3.1 | 13 | 顶栏色块恒填满、纯应用内夜间模式、ColorOS 圆角弹窗、首页宽度对齐、打赏文案与微信直达尝试、日志页 NPE 修复 |
 | **1.3.2** | **14** | 设备空间卡片三层防消失（含按 deviceId 移除拦截 + 具体观察者 `onDeviceRemoved` 拦截 + `onDeviceAdd` 复活）；内置手环原图经 MyDevices FileProvider；**脉搏波心律失常激活 / 自动检测 / 提醒开关**（900300004/002/009）；**睡眠呼吸暂停筛查开关**（900300007/008）+ RDI / 打鼾频率同步 + OPPO 睡眠索引写入尝试；诊断页硬件能力位读数；Release 永久 latest 下载直链 |
-| **1.3.6** | **18** | 免打扰醒来恢复修复（按实际醒来时间 + 同步时检查）；表盘切换已装表盘（27/02 列表 + 27/03 激活）；1.3.5 本地表盘安装 0x27/0x28 |
+| **1.3.5** | **17** | 免打扰醒来恢复修复（按实际醒来时间 + 同步时检查）；表盘切换已装表盘（27/02 列表 + 27/03 激活）；本地表盘安装 0x27/0x28；版本检测（主动弹窗 + 关于页手动检查） |
 | **1.3.5** | **17** | **本地表盘安装**：选 .hwt → 解包 watchface.bin → 0x27/0x28 握手上传（joyofit 流程移植）；签名校验由手环能力位决定（27/01 探测），校验开时未签名表盘被删——如实回报 |
 | **1.3.4** | **16** | **包名迁移** `io.github.lynnhou.bridge`（LSPosed 模块库要求 `io.github.{github 用户名}.*`；旧用户需卸载重装一次，配对会丢，之后恢复覆盖升级）；其余同 1.3.3 |
 | **1.3.3** | **15** | 闹钟自动同步频率可设置（5/15/30/60 分钟/**关闭仅手动**，默认 60 分钟），未变化时零 BLE 流量（旧版每 60 秒全量读写，见 D12）；周期闹钟按 ColorOS 时钟表重复规则映射手环位图，修「工作日闹钟变每天响」（repeat=0=每天，见 D11）；时钟进程 hook 新增闹钟快照推送 |
@@ -438,6 +438,10 @@ joyofit 完整逆向了 0x27/0x28 表盘协议（27/01 能力位、27/03 声明�
 **D15. 免打扰醒来不恢复 —— 固定时长调度错了（1.3.6）**
 
 SleepAutomation 用固定 9 小时闹钟恢复免打扰——睡得短/长都错位，醒来时若没到点就一直免打扰。修复：① 恢复按睡眠数据的实际醒来时间调度（醒来 +10 分钟）；② HealthBridge.sync 每次同步调用 checkRestore：已过醒来时间且仍在免打扰 → 立即恢复（闹钟仅兜底）；③ 只在我们设过免打扰且当前仍是免打扰时才恢复，不动用户手动档位。**教训：状态自动恢复要按事件数据的时间点调度，不要拍固定时长。**
+**D16. GitHub API 大面积不稳定 + master 文件丢失 —— 事故与恢复（2026-12-13）**
+
+会话中段 master 丢失了 selftest.sh、tools/selftest/* 等文件（GitHub API 返回自相矛盾的数据：树查询截断、raw 404、PUT 404、响应截断）。恢复过程：① 恢复 selftest.sh；② 发现 contents PUT 端点持续 404 → 改用 git 数据库 API（blob/tree/commit/ref）强制重建 master；③ 重建基于旧树导致旧包路径残留 → 改为全新树（仅本地文件）重建。最终 master ≈ 本地工作区，但 GitHub 不稳定导致部分 blob 创建失败（build.yml 等仍缺），构建 dispatch 报 422。**教训：API 大规模故障时不要反复硬撞——先固化本地状态、记录差异，等稳定后幂等重跑同步脚本（.temp/force_resync2.py 模式：全新树 + blob 失败自动重试）。**
+
 
 
 

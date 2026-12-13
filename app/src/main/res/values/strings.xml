@@ -327,7 +327,7 @@
     <string name="root_act_alarm_desc">强制把当前手机下一闹钟写入手环 1 号槽，不等待 60 秒心跳</string>
 
     <!-- ===== 1.2.0: about ===== -->
-    <string name="about_version">版本 1.3.6（versionCode 18）· 覆盖安装保留配对与历史数据</string>
+    <string name="about_version">版本 1.3.5（versionCode 17）· 覆盖安装保留配对与历史数据</string>
 
     <!-- ===== 1.3.0: header / navigation ===== -->
     <string name="back">返回</string>
@@ -396,6 +396,19 @@
     <!-- About hyperlink -->
     <string name="about_repo_url">https://github.com/lynnhou/HuaweiBandOPlusBridge</string>
     <string name="about_repo_caption">GitHub 项目地址（点击跳转）</string>
+    <string name="about_link_text">GitHub项目地址</string>
+
+    <!-- Update checker -->
+    <string name="update_check">检查更新</string>
+    <string name="update_check_desc">检查 GitHub Releases 是否有新版本；App 启动时也会每天自动检查一次</string>
+    <string name="update_checking">正在检查更新…</string>
+    <string name="update_check_failed">检查更新失败（GitHub 不可达），稍后再试</string>
+    <string name="update_latest">已是最新版本</string>
+    <string name="update_available_title">发现新版本 %1$s</string>
+    <string name="update_available_default">有新版本可下载，是否立即更新？</string>
+    <string name="update_download">下载更新</string>
+    <string name="update_cancel">取消</string>
+    <string name="update_download_failed">无法打开下载页，请手动到 GitHub Releases 下载</string>
 
     <!-- Donate -->
     <string name="donate_title">打赏作者</string>
