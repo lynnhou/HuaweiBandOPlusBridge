@@ -43,12 +43,19 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="电池优化白名单"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/btn_watchface"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="表盘管理"
         android:layout_marginBottom="24dp" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="使用说明：\n1. 安装后在 LSPosed 中启用本模块\n2. 作用域勾选 com.heytap.health 和 com.heytap.mydevices\n3. 点击「开始连接手环」搜索并连接华为手环9\n4. 步数/心率/睡眠数据将自动同步到 OPPO 健康"
+        android:text="使用说明：\n1. 安装后在 LSPosed 中启用本模块\n2. 作用域勾选 com.heytap.health 和 com.heytap.mydevices\n3. 点击「开始连接手环」搜索并连接华为手环9\n4. 步数/心率/睡眠数据将自动同步到 OPPO 健康\n5. 点击「表盘管理」安装/更换表盘"
         android:textSize="12sp"
         android:layout_marginTop="16dp" />
 

@@ -31,6 +31,7 @@ public class MainActivity extends AppCompatActivity {
         statusText = findViewById(R.id.status_text);
         Button btnStart = findViewById(R.id.btn_start);
         Button btnBattery = findViewById(R.id.btn_battery);
+        Button btnWatchface = findViewById(R.id.btn_watchface);
 
         btnStart.setOnClickListener(v -> {
             if (checkPermissions()) {
@@ -42,6 +43,10 @@ public class MainActivity extends AppCompatActivity {
             Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
             intent.setData(android.net.Uri.parse("package:" + getPackageName()));
             startActivity(intent);
+        });
+
+        btnWatchface.setOnClickListener(v -> {
+            startActivity(new Intent(this, WatchfaceActivity.class));
         });
 
         updateStatus("就绪 — 点击「开始连接手环」");
