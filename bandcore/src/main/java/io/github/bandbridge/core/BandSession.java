@@ -351,20 +351,47 @@ public final class BandSession {
         return sensors;
     }
 
-    /** Send the three FitnessData sensor switches Huawei Health re-applies on every connect. */
+    /** Send the three FitnessData sensor switches Huawei Health re-applies on every connect.
+     * SpO2 follows its own preference ({@link #spo2AllDay}): the 0x24 switch has no frequency
+     * field in the protocol, so "off" (Huawei's default) is the only battery/burn-safe mode. */
     public boolean enableHealthSensors(boolean enabled) {
         RequestRunner r = runner;
         if (phase != PHASE_READY || r == null) return false;
         try {
             HuaweiPacket.ParamsProvider pp = r.params();
             r.sendOnly(new FitnessData.EnableAutomaticHeartrate.Request(pp, enabled));
-            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled));
+            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled && spo2AllDay));
             r.sendOnly(new FitnessData.TruSleep.Request(pp, enabled));
-            Probe.post("hwhealth", "sensors | autoHR/autoSpO2/truSleep "
-                    + (enabled ? "on" : "off"));
+            Probe.post("hwhealth", "sensors | autoHR/truSleep "
+                    + (enabled ? "on" : "off") + " autoSpO2 "
+                    + (enabled && spo2AllDay ? "on" : "off"));
             return true;
         } catch (Throwable t) {
             Probe.post("hwhealth", "sensor fail | " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /**
+     * 血氧全天连续监测（FitnessData 0x24）：协议只有一个布尔，没有检测频率/间隔字段
+     * （GB 与 joyofit 逆向一致）。false = 华为运动健康默认（仅睡眠与手动测量）。
+     */
+    private volatile boolean spo2AllDay = false;
+
+    /** Update the session's SpO2 preference; re-applied on every connect. */
+    public void setSpo2AllDay(boolean on) { spo2AllDay = on; }
+    public boolean spo2AllDay() { return spo2AllDay; }
+
+    /** Send only the 0x24 SpO2 switch; false when not connected (retried on next connect). */
+    public boolean sendSpo2Switch(boolean on) {
+        RequestRunner r = runner;
+        if (phase != PHASE_READY || r == null) return false;
+        try {
+            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(r.params(), on));
+            Probe.post("hwhealth", "autoSpO2 | " + (on ? "on" : "off"));
+            return true;
+        } catch (Throwable t) {
+            Probe.post("hwhealth", "autoSpO2 fail | " + t.getClass().getSimpleName());
             return false;
         }
     }
@@ -763,6 +790,7 @@ public final class BandSession {
                 RequestRunner rr = new RequestRunner(a.getParamsProvider(), slice -> { HuaweiLink l = link; if (l != null) l.send(slice); });
                 runner = rr;
                 DeviceInit init = new DeviceInit(rr);
+                init.spo2AllDay = spo2AllDay;
                 init.run();
                 if (myGen != gen) return;
                 deviceInit = init;
