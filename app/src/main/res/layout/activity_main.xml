@@ -985,8 +985,7 @@
                         </LinearLayout>
 
                     </LinearLayout>
-                </LinearLayout>
-            </ScrollView>
+                </ScrollView>
         </FrameLayout>
     </LinearLayout>
 
