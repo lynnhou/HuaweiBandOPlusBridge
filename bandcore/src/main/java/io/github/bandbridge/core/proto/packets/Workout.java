@@ -46,6 +46,8 @@ public final class Workout {
             public final List<Numbers> numbers = new ArrayList<>();
             public Integer error = null;
 
+            public Response(HuaweiPacket.ParamsProvider pp) { super(pp); }
+
             @Override
             public void parseTlv() {
                 if (tlv.contains(0x7f)) {
@@ -93,6 +95,8 @@ public final class Workout {
             public int calories = -1, distance = -1, steps = -1;
             /** Band's sport type byte; -1 when the firmware did not send one. */
             public int type = -1;
+
+            public Response(HuaweiPacket.ParamsProvider pp) { super(pp); }
 
             @Override
             public void parseTlv() {
