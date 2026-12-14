@@ -4,6 +4,7 @@ import android.content.Context;
 import android.util.Log;
 
 import io.github.bandbridge.core.BandSession;
+import io.github.bandbridge.core.data.WorkoutSync;
 import io.github.lynnhou.bridge.oppo.data.BandCatalog;
 import io.github.lynnhou.bridge.oppo.data.DeviceImageStore;
 import io.github.lynnhou.bridge.oppo.data.HealthRecordStore;
@@ -125,7 +126,7 @@ public final class HealthBridge {
             }
             syncSleep(context, store, deviceId, session, stats);
             syncStress(context, store, deviceId, session, stats);
-            syncWorkouts(context, store, deviceId, samples, stats);
+            syncWorkouts(context, store, deviceId, session, session.workoutSummaries(), samples, stats);
 
             if (stats.written > 0) notifyHook(context);
             String friendly = friendlyModel(session);
@@ -317,17 +318,48 @@ public final class HealthBridge {
      * and written into OPPO Health's {@code DBOneTimeSport} table (1004), which is what the
      * "运动" page and third-party step rankings read.</p>
      */
+    /**
+     * Sport rows for OPPO Health (table 1004).
+     *
+     * <p>First choice: the band's own workout summaries (service 17/08) — real sport type
+     * (hiking = 506), real duration, real kcal / distance / steps. Fallback: sustained
+     * step windows derived from minute data (see {@link WorkoutDetector}) for bands that
+     * do not answer service 17.</p>
+     */
     private static void syncWorkouts(Context context, HealthRecordStore store, String deviceId,
-            JSONObject samples, Stats stats) {
+            BandSession session, List<WorkoutSync.Summary> real, JSONObject samples, Stats stats) {
         try {
             String zone = ZoneId.systemDefault().getId();
-            for (WorkoutDetector.Session w : WorkoutDetector.detect(samples, System.currentTimeMillis())) {
-                String recordId = deviceId + ":sport_session:" + w.startMs + ":continuous";
-                // A stable 64-hex fingerprint makes repeat rounds idempotent while still
-                // allowing the same window to be revised if the band reports more steps.
-                String fp = fingerprint(deviceId, "sport_session", w.startMs, w.endMs,
-                        w.steps, w.mode + ":" + w.durationSec, null);
-                JSONObject item = w.toMeasurementJson(deviceId, zone, fp);
+            // ① real band workouts: correct type + real duration
+            for (WorkoutSync.Summary w : real) {
+                Integer mode = SportTypeMapping.oppoMode(w.type);
+                if (mode == null) continue;                 // OPPO has no matching type: skip honestly
+                long startMs = w.startSec * 1000L;
+                long endMs = w.endSec * 1000L;
+                if (endMs <= startMs) continue;
+                String recordId = deviceId + ":sport_session:band:" + startMs;
+                String fp = fingerprint(deviceId, "sport_session", startMs, endMs,
+                        w.steps, mode + ":" + w.totalSec, null);
+                JSONObject item = new JSONObject();
+                try {
+                    item.put("recordId", recordId);
+                    item.put("deviceId", deviceId);
+                    item.put("kind", "sport_session");
+                    item.put("startMs", startMs);
+                    item.put("endMs", endMs);
+                    item.put("value", mode);
+                    item.put("stage", JSONObject.NULL);
+                    item.put("timezone", zone);
+                    item.put("sourceFingerprint", fp);
+                    item.put("measurementMode", "continuous");
+                    item.put("complete", true);
+                    item.put("calories", w.calories >= 0 ? w.calories : JSONObject.NULL);
+                    item.put("distance", w.distance >= 0 ? w.distance : JSONObject.NULL);
+                    item.put("reps", w.steps >= 0 ? w.steps : JSONObject.NULL);
+                    item.put("duration", w.totalSec > 0 ? w.totalSec : (int) ((endMs - startMs) / 1000L));
+                } catch (Exception impossible) {
+                    continue;
+                }
                 Measurement measurement = Measurement.fromJson(item);
                 HealthRecordStore.EnqueueResult result = store.enqueueMeasurement(measurement);
                 if (result.added()) {
@@ -335,6 +367,23 @@ public final class HealthBridge {
                     stats.workouts++;
                 } else {
                     stats.duplicates++;
+                }
+            }
+            // ② fallback: step-window derivation when the band keeps no workout records
+            if (real.isEmpty()) {
+                for (WorkoutDetector.Session w : WorkoutDetector.detect(samples, System.currentTimeMillis())) {
+                    String recordId = deviceId + ":sport_session:" + w.startMs + ":continuous";
+                    String fp = fingerprint(deviceId, "sport_session", w.startMs, w.endMs,
+                            w.steps, w.mode + ":" + w.durationSec, null);
+                    JSONObject item = w.toMeasurementJson(deviceId, zone, fp);
+                    Measurement measurement = Measurement.fromJson(item);
+                    HealthRecordStore.EnqueueResult result = store.enqueueMeasurement(measurement);
+                    if (result.added()) {
+                        stats.written++;
+                        stats.workouts++;
+                    } else {
+                        stats.duplicates++;
+                }
                 }
             }
             BridgePrefs.setWorkouts(context, stats.workouts);
