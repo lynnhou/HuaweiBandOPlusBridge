@@ -17,6 +17,7 @@ import io.github.bandbridge.core.data.StepSync;
 import io.github.bandbridge.core.data.StressSync;
 import io.github.bandbridge.core.data.TruSleepStore;
 import io.github.bandbridge.core.data.TruSleepSync;
+import io.github.bandbridge.core.data.WorkoutSync;
 import io.github.bandbridge.core.data.WeatherSync;
 import io.github.bandbridge.core.proto.HuaweiPacket;
 import io.github.bandbridge.core.proto.HuaweiStressParser;
@@ -132,6 +133,8 @@ public final class BandSession {
     private volatile PacketAssembler assembler;
     private volatile RequestRunner runner;
     private volatile DeviceInit deviceInit;
+    /** The band's own workout summaries (service 17), refreshed every 30 min; consumed by the app. */
+    private volatile List<WorkoutSync.Summary> workoutSummaries = java.util.Collections.emptyList();
     private volatile Thread worker;
 
     private final SampleStore samples;
@@ -147,7 +150,7 @@ public final class BandSession {
     /* 睡眠呼吸暂停筛查：手环端筛查/呼吸监测两个开关（GB HuaweiDataSyncSleepApnea） */
     private volatile boolean apneaWanted, apneaSent, apneaOn = true;
     private volatile int apneaTries;
-    private volatile long lastTruAt, lastStressAt, lastDictAt, wxSentAt, lastDataAt;
+    private volatile long lastTruAt, lastStressAt, lastDictAt, wxSentAt, lastDataAt, lastWorkoutAt;
     private volatile String lastMusicSig = "";
 
     /* 心跳直播（0x19 逐拍流）：请求 → 同步循环里跑一轮 → 结果留在 hrLiveSnap（结束后也留着） */
@@ -192,6 +195,9 @@ public final class BandSession {
     public long lastDataAt() { return lastDataAt; }
     public int battery() { DeviceInit d = deviceInit; return d == null ? -1 : d.battery; }
     public String model() { DeviceInit d = deviceInit; return d == null ? "" : d.model; }
+
+    /** The band's own workout summaries (real type / duration / kcal), refreshed every 30 min. */
+    public List<WorkoutSync.Summary> workoutSummaries() { return workoutSummaries; }
     public HuaweiStressParser.StressData calibration() { return StressSync.loadCalib(app); }
     public boolean calibrating() { return calibRunning; }
 
@@ -1034,6 +1040,16 @@ public final class BandSession {
                 if (myGen != gen) return;
                 truSleep.merge(nights);
                 lastTruAt = System.currentTimeMillis();
+            }
+
+            /* ②b 手环自己记录的运动（service 17），每 30 分钟一轮：真实类型 / 时长 / 卡路里 /
+               距离直接来自手环的 workout 摘要，OPPO 健康按正确类型显示（徒步 = 506）。
+               窗口取最近 7 天：手环存储有限，且刚结束的运动下一轮就能拉到。 */
+            if (System.currentTimeMillis() - lastWorkoutAt > 30 * 60000L) {
+                List<WorkoutSync.Summary> got = new WorkoutSync(rr).run((int) (now - 7 * 86400L), (int) now);
+                if (myGen != gen) return;
+                workoutSummaries = got;
+                lastWorkoutAt = System.currentTimeMillis();
             }
 
             /* ③ feature list (the band keeps asking featureManager for it).
