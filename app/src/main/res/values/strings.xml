@@ -232,7 +232,7 @@
     <string name="row_root_entry_desc">进入二级菜单，逐项执行只有 Root 才能做的增强操作</string>
 
     <string name="linked_sleep_title">入睡联动</string>
-    <string name="linked_sleep_desc">检测到入睡后暂停播放并切到仅闹钟免打扰，9 小时后恢复</string>
+    <string name="linked_sleep_desc">检测到入睡后自动开启免打扰（仅闹钟），按手环记录的实际醒来时间自动恢复（醒来后 10 分钟缓冲，每 30 分钟自检兑底）</string>
     <string name="linked_buffer_title">断连通知缓存</string>
     <string name="linked_buffer_desc">手环断开时每应用保留最新一条，重连后自动补发</string>
     <string name="linked_dnd_title">免打扰访问权限</string>
@@ -248,6 +248,7 @@
     <string name="alarm_interval_locked_by_mirror">实时映射已开启 · 频率锁定不可调</string>
     <string name="alarm_interval_locked_by_mirror_desc">实时映射已开启：闹钟变化即时同步，频率锁定不可调。关闭「手机闹钟实时映射」后可设置同步频率或仅手动同步</string>
     <string name="alarm_interval_dialog_title">闹钟自动同步频率</string>
+    <string name="alarm_interval_desc_current">当前：%1$s（点击修改）</string>
     <string name="alarm_interval_5m">每 5 分钟</string>
     <string name="alarm_interval_15m">每 15 分钟</string>
     <string name="alarm_interval_30m">每 30 分钟</string>
@@ -291,10 +292,10 @@
     <string name="health_sensors_desc">每次连接重发连续心率与 TruSleep 开关；血氧已拆为单独设置</string>
     <string name="spo2_allday">血氧全天监测</string>
     <string name="spo2_allday_desc">默认与华为运动健康一致</string>
-    <string name="spo2_state_off">关闭（华为默认 · 仅睡眠与手动测量记录血氧）</string>
+    <string name="spo2_state_off">关闭（华为默认 · 睡眠时随 TruSleep 自动测量，白天可手动测）</string>
     <string name="spo2_state_on">开启（全天连续 · 更耗电，贴腕处可能低温烫伤）</string>
     <string name="spo2_dialog_title">血氧全天监测</string>
-    <string name="spo2_option_off">关闭 · 华为默认（仅睡眠与手动测量，省电）</string>
+    <string name="spo2_option_off">关闭 · 华为默认（睡眠时自动测量、白天手动测，省电）</string>
     <string name="spo2_option_on">开启 · 全天连续测量（耗电，可能低温烫伤）</string>
     <string name="health_features">脉搏波与心律失常研究能力</string>
     <string name="health_features_desc">重新上传 feature_CN_device.txt 能力清单，包含 com.huawei.health.pwvdetection 与 com.huawei.watch.health.arrhythmia，让手环显示对应研究入口</string>
@@ -350,9 +351,9 @@
     <string name="tab_settings">设置</string>
     <string name="header_settings">设置</string>
     <string name="header_guide">使用说明</string>
-    <string name="header_donate">打赏作者</string>
+    <string name="header_donate">支持开发者</string>
     <string name="section_settings">设置</string>
-    <string name="settings_hint">外观、本机日志、使用说明、关于与打赏都在这里；所有二级页面左上角都有返回按钮，也支持右滑与系统返回手势。</string>
+    <string name="settings_hint">外观、本机日志、使用说明、关于与支持开发者都在这里；所有二级页面左上角都有返回按钮，也支持系统返回手势。</string>
 
     <!-- Settings rows -->
     <string name="settings_theme">显示模式</string>
@@ -369,8 +370,10 @@
     <string name="settings_guide_desc">独占直连、权限、数据同步与常见问题，点此进入二级页查看</string>
     <string name="settings_about">关于 O2O</string>
     <string name="settings_about_desc">版本、GitHub 仓库、AI 开发免责声明与真机验证范围</string>
-    <string name="settings_donate">打赏作者</string>
-    <string name="settings_donate_desc">微信 / 支付宝一键付款或扫码支持本项目持续维护</string>
+    <string name="settings_donate">支持开发者</string>
+    <string name="settings_donate_desc">微信 / 支付宝一键支持或扫码，让这个免费项目持续维护下去</string>
+    <string name="home_donate_title">支持开发者</string>
+    <string name="home_donate_desc">如果 O2O 让你的手环在 OPPO 手机上重新好用起来，一杯咖啡就是作者继续维护的动力 ☕</string>
 
     <!-- Theme dialog -->
     <string name="theme_dialog_title">显示模式</string>
@@ -426,8 +429,8 @@
     <string name="update_download_failed">无法打开下载页，请手动到 GitHub Releases 下载</string>
 
     <!-- Donate -->
-    <string name="donate_title">打赏作者</string>
-    <string name="donate_hint">O2O 由个人利用 AI 辅助持续维护。如果它让你的华为手环在 OPPO 手机上真正好用，欢迎请作者喝杯咖啡 ☕。金额随意，感谢支持！</string>
+    <string name="donate_title">支持开发者</string>
+    <string name="donate_hint">O2O 是一个人利用业余时间、借助 AI 辅助开发的免费项目。如果它帮你省下了一块新手环、让每天的数据同步更省心，一杯咖啡就是作者把下一个功能做出来的最大动力 ☕ 金额随意，感谢每一份支持！</string>
     <string name="donate_wechat_btn">微信支持作者</string>
     <string name="donate_alipay_btn">支付宝支持作者</string>
     <string name="donate_qr_hint">也可以用另一台设备扫描下面的收款码：</string>
