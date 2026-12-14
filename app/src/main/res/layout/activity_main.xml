@@ -163,14 +163,14 @@
                                 android:orientation="horizontal"
                                 android:gravity="center_vertical"
                                 android:background="@drawable/metric_bg"
-                                android:padding="8dp">
+                                android:padding="12dp">
                                 <FrameLayout
-                                    android:layout_width="52dp"
-                                    android:layout_height="52dp"
+                                    android:layout_width="64dp"
+                                    android:layout_height="64dp"
                                     android:background="@drawable/icon_bg">
                                     <ImageView
-                                        android:layout_width="40dp"
-                                        android:layout_height="40dp"
+                                        android:layout_width="48dp"
+                                        android:layout_height="48dp"
                                         android:layout_gravity="center"
                                         android:src="@drawable/huawei_band9"
                                         android:contentDescription="@string/label_device" />
@@ -193,7 +193,7 @@
                                         android:layout_height="wrap_content"
                                         android:layout_marginTop="2dp"
                                         android:text="@string/status_initial"
-                                        android:textSize="15sp"
+                                        android:textSize="16sp"
                                         android:textStyle="bold"
                                         android:textColor="@color/text_primary"
                                         android:singleLine="true"
@@ -483,21 +483,72 @@
                                      android:layout_width="match_parent"
                                      android:layout_height="wrap_content"
                                      android:layout_marginTop="12dp"
-                                     android:padding="8dp"
-                                     android:background="@drawable/btn_secondary"
-                                     android:gravity="center_vertical"
-                                     android:clickable="true"
-                                     android:focusable="true"
-                                     android:text="@string/metrics_open_log"
-                                     android:textSize="12sp"
-                                     android:textStyle="bold"
-                                     android:textColor="@color/accent"
-                                     android:drawableEnd="@drawable/ic_arrow" />
-                             </LinearLayout>
-                            </LinearLayout>
-                        </LinearLayout>
+                                      android:padding="8dp"
+                                      android:background="@drawable/btn_secondary"
+                                      android:gravity="center_vertical"
+                                      android:clickable="true"
+                                      android:focusable="true"
+                                      android:text="@string/metrics_open_log"
+                                      android:textSize="12sp"
+                                      android:textStyle="bold"
+                                      android:textColor="@color/accent"
+                                      android:drawableEnd="@drawable/ic_arrow" />
+                              </LinearLayout>
 
-                        <!-- ============ CONNECT: connection control ============ -->
+                                <!-- 支持开发者：首页底部入口，点击进入捐赠页 -->
+                                <LinearLayout
+                                    android:id="@+id/btn_home_donate"
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="12dp"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical"
+                                    android:background="@drawable/card_bg"
+                                    android:padding="12dp"
+                                    android:clickable="true"
+                                    android:focusable="true">
+                                    <FrameLayout
+                                        android:layout_width="40dp"
+                                        android:layout_height="40dp"
+                                        android:background="@drawable/icon_bg">
+                                        <ImageView
+                                            android:layout_width="22dp"
+                                            android:layout_height="22dp"
+                                            android:layout_gravity="center"
+                                            android:src="@drawable/ic_gift"
+                                            android:contentDescription="@string/settings_donate" />
+                                    </FrameLayout>
+                                    <LinearLayout
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:layout_marginStart="12dp"
+                                        android:orientation="vertical">
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:text="@string/home_donate_title"
+                                            android:textSize="14sp"
+                                            android:textStyle="bold"
+                                            android:textColor="@color/text_primary" />
+                                        <TextView
+                                            android:layout_width="wrap_content"
+                                            android:layout_height="wrap_content"
+                                            android:layout_marginTop="1dp"
+                                            android:text="@string/home_donate_desc"
+                                            android:textSize="11sp"
+                                            android:textColor="@color/text_secondary" />
+                                    </LinearLayout>
+                                    <ImageView
+                                        android:layout_width="16dp"
+                                        android:layout_height="16dp"
+                                        android:layout_marginStart="8dp"
+                                        android:src="@drawable/ic_arrow"
+                                        android:contentDescription="@string/settings_donate" />
+                                </LinearLayout>
+                             </LinearLayout>
+
+                         <!-- ============ CONNECT: connection control ============ -->
                         <LinearLayout
                             android:id="@+id/section_controls"
                             android:layout_width="match_parent"
@@ -1042,6 +1093,8 @@
                                 android:layout_height="wrap_content"
                                 android:orientation="vertical" />
                         </LinearLayout>
+
+                     </LinearLayout>
 
                     </LinearLayout>
                 </ScrollView>
