@@ -290,11 +290,11 @@
     <string name="health_stress_desc">下发华为 0x20/0x09（状态 1 开启 / 2 关闭），复用 60 秒 HRV 校准参数；压力读数同步到 OPPO 健康</string>
     <string name="health_sensors">连续心率 / TruSleep 睡眠</string>
     <string name="health_sensors_desc">每次连接重发连续心率与 TruSleep 开关；血氧已拆为单独设置</string>
-    <string name="spo2_allday">血氧全天监测</string>
+    <string name="spo2_allday">血氧监测设置</string>
     <string name="spo2_allday_desc">默认与华为运动健康一致</string>
     <string name="spo2_state_off">关闭（华为默认 · 睡眠时随 TruSleep 自动测量，白天可手动测）</string>
     <string name="spo2_state_on">开启（全天连续 · 更耗电，贴腕处可能低温烫伤）</string>
-    <string name="spo2_dialog_title">血氧全天监测</string>
+    <string name="spo2_dialog_title">血氧监测设置</string>
     <string name="spo2_option_off">关闭 · 华为默认（睡眠时自动测量、白天手动测，省电）</string>
     <string name="spo2_option_on">开启 · 全天连续测量（耗电，可能低温烫伤）</string>
     <string name="health_features">脉搏波与心律失常研究能力</string>
