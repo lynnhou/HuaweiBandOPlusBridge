@@ -5,6 +5,8 @@ import io.github.bandbridge.core.proto.HuaweiPacket;
 import io.github.bandbridge.core.proto.HuaweiTLV;
 import io.github.bandbridge.core.testing.T;
 
+import java.util.List;
+
 /**
  * Self-test for the workout service (0x17): WorkoutCount (17/07) and WorkoutTotals (17/08)
  * TLV layouts — the tag map comes from GB's Workout.java, so a tag slip here would
@@ -88,13 +90,13 @@ public final class WorkoutSelfTest {
     private static void groupRequestRoundTrip() throws Exception {
         T.group("Workout request serialize → parse");
         HuaweiPacket.ParamsProvider pp = new HuaweiPacket.ParamsProvider();
-        byte[] countWire = new Workout.WorkoutCount.Request(pp, 1_700_000_000, 1_710_000_000).serialize();
+        byte[] countWire = concat(new Workout.WorkoutCount.Request(pp, 1_700_000_000, 1_710_000_000).serialize());
         HuaweiPacket parsed = new HuaweiPacket(pp).parse(countWire);
         T.yes("count request is complete", parsed.complete);
         T.eq("count service", Workout.id, parsed.serviceId);
         T.eq("count command", Workout.WorkoutCount.id, parsed.commandId);
 
-        byte[] totalsWire = new Workout.WorkoutTotals.Request(pp, (short) 7).serialize();
+        byte[] totalsWire = concat(new Workout.WorkoutTotals.Request(pp, (short) 7).serialize());
         HuaweiPacket totalsParsed = new HuaweiPacket(pp).parse(totalsWire);
         T.yes("totals request is complete", totalsParsed.complete);
         T.eq("totals command", Workout.WorkoutTotals.id, totalsParsed.commandId);
@@ -102,5 +104,15 @@ public final class WorkoutSelfTest {
         HuaweiTLV tlv = new HuaweiTLV().parse(totalsWire, 8, totalsWire.length - 8);
         T.eq("totals request carries the workout number", Short.valueOf((short) 7),
                 tlv.getObject(0x81).getShort(0x02));
+    }
+
+    /** HuaweiPacket.serialize() returns BLE slices; join them for a whole-frame parse. */
+    private static byte[] concat(List<byte[]> slices) {
+        int total = 0;
+        for (byte[] s : slices) total += s.length;
+        byte[] out = new byte[total];
+        int at = 0;
+        for (byte[] s : slices) { System.arraycopy(s, 0, out, at, s.length); at += s.length; }
+        return out;
     }
 }
