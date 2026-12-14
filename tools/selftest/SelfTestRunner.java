@@ -5,6 +5,7 @@ import io.github.bandbridge.core.proto.LegacySleepNightsSelfTest;
 import io.github.bandbridge.core.proto.TlvSelfTest;
 import io.github.bandbridge.core.proto.hr.BeatReplaySelfTest;
 import io.github.bandbridge.core.proto.hr.RriBeatsSelfTest;
+import io.github.bandbridge.core.proto.packets.WorkoutSelfTest;
 import io.github.bandbridge.core.testing.T;
 import io.github.bandbridge.core.transport.PacketAssemblerSelfTest;
 
@@ -33,6 +34,7 @@ public final class SelfTestRunner {
         RriBeatsSelfTest.run();
         BeatReplaySelfTest.run();
         LegacySleepNightsSelfTest.run();
+        WorkoutSelfTest.run();
 
         System.exit(T.summary());
     }
