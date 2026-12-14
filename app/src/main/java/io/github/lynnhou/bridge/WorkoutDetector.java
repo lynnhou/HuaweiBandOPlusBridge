@@ -146,9 +146,11 @@ public final class WorkoutDetector {
         int avgHeart = hrCount == 0 ? 0 : Math.min(250, Math.max(1, hrSum / hrCount));
         int distanceM = (int) Math.min(1_000_000L, Math.round(totalSteps * STRIDE_M));
         int calories = (int) Math.min(100_000L, Math.round(totalSteps * KCAL_PER_STEP));
-        // Default to outdoor modes since we can't detect indoor/outdoor without GPS.
-        // Most users run/walk outdoors, and OPPO Health shows these as more common types.
-        int mode = avgCadence >= 145 ? 2 : 1;  // 2=户外跑步, 1=健走
+        // Fallback only (real band workouts now come from service 17/08 with their true type):
+        // step windows cannot tell indoor from outdoor, so default to the outdoor modes —
+        // most users run / walk outdoors and OPPO Health shows these as the common types.
+        // 1 = 健走 (OPPO), 2 = 户外跑步 (OPPO); 19 / 10 are the indoor modes, unreachable here.
+        int mode = avgCadence >= 145 ? 2 : 1;
         return new Session(startMs, endMs, mode, Math.min(totalSteps, 1_000_000),
                 durationSec, distanceM, calories, avgHeart, avgCadence);
     }
