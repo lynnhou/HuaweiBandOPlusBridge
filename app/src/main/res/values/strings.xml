@@ -287,8 +287,15 @@
     <string name="section_health_hint">模仿华为运动健康：每次连接重发传感器开关与能力清单。手环重置后这些开关默认关闭，必须由手机端打开。</string>
     <string name="health_stress">自动压力检测</string>
     <string name="health_stress_desc">下发华为 0x20/0x09（状态 1 开启 / 2 关闭），复用 60 秒 HRV 校准参数；压力读数同步到 OPPO 健康</string>
-    <string name="health_sensors">连续心率 / 自动血氧 / TruSleep</string>
-    <string name="health_sensors_desc">下发 FitnessData 0x07/0x17、0x24、0x16，对应华为运动健康每次连接重发的三个传感器开关</string>
+    <string name="health_sensors">连续心率 / TruSleep 睡眠</string>
+    <string name="health_sensors_desc">每次连接重发连续心率与 TruSleep 开关；血氧已拆为单独设置</string>
+    <string name="spo2_allday">血氧全天监测</string>
+    <string name="spo2_allday_desc">默认与华为运动健康一致</string>
+    <string name="spo2_state_off">关闭（华为默认 · 仅睡眠与手动测量记录血氧）</string>
+    <string name="spo2_state_on">开启（全天连续 · 更耗电，贴腕处可能低温烫伤）</string>
+    <string name="spo2_dialog_title">血氧全天监测</string>
+    <string name="spo2_option_off">关闭 · 华为默认（仅睡眠与手动测量，省电）</string>
+    <string name="spo2_option_on">开启 · 全天连续测量（耗电，可能低温烫伤）</string>
     <string name="health_features">脉搏波与心律失常研究能力</string>
     <string name="health_features_desc">重新上传 feature_CN_device.txt 能力清单，包含 com.huawei.health.pwvdetection 与 com.huawei.watch.health.arrhythmia，让手环显示对应研究入口</string>
     <string name="health_arrhythmia">脉搏波心律失常分析</string>
@@ -297,7 +304,7 @@
     <string name="diag_apnea_oppo_note">OPPO 健康不展示此数据（其呼吸暂停模块仅服务自家手表）</string>
     <string name="health_switch_pending">手环未连接，设置已保存，下次连接时自动重发</string>
     <string name="health_switch_failed">下发失败，设置已保存，下次连接时会自动重试</string>
-    <string name="diag_health_all_on">压力 / 传感器 / 能力清单 / 心律失常 / 呼吸暂停均开启 · 每次连接会重发</string>
+    <string name="diag_health_all_on">压力 / 心率与睡眠 / 能力清单 / 心律失常均开启 · 每次连接会重发</string>
     <string name="diag_health_partial">部分开关已关闭 · 到「连接 → 健康检测能力」逐项打开</string>
     <string name="diag_arrhythmia_hw_ok">手环硬件支持心律失常分析 · 已随连接下发激活开关</string>
     <string name="diag_arrhythmia_off">手环硬件支持 · 但开关已关闭 · 到「连接 → 健康检测能力」打开</string>
