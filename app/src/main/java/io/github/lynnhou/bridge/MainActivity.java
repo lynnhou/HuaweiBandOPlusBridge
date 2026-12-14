@@ -144,6 +144,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView deviceBadge;
     private TextView metricSamples;
     private TextView metricNights;
+    private TextView metricPending;
     private TextView metricLast;
     private TextView alarmStatus;
     private TextView rootStatus;
@@ -244,6 +245,7 @@ public class MainActivity extends AppCompatActivity {
         deviceBadge = findViewById(R.id.device_badge);
         metricSamples = findViewById(R.id.metric_samples);
         metricNights = findViewById(R.id.metric_nights);
+        metricPending = findViewById(R.id.metric_pending);
         metricLast = findViewById(R.id.metric_last);
         alarmStatus = findViewById(R.id.alarm_status);
         rootStatus = findViewById(R.id.root_status);
@@ -441,6 +443,10 @@ public class MainActivity extends AppCompatActivity {
                     BridgePrefs.setHealthSensors(this, v);
                     applyHealth(1, v);
                 }, null);
+        // 血氧全天连续监测（0x24）：协议只有布尔，没有频率字段。华为默认=关闭，
+        // 只在睡眠与手动测量时记录；全天连续耗电且可能低温烫伤。
+        addActionRow(health, R.drawable.ic_pulse,
+                getString(R.string.spo2_allday), this::spo2Desc, this::showSpo2Dialog);
         addRow(health, R.drawable.ic_device,
                 getString(R.string.health_features), getString(R.string.health_features_desc),
                 true, () -> BridgePrefs.healthFeatures(this), v -> {
@@ -561,8 +567,33 @@ public class MainActivity extends AppCompatActivity {
                 });
     }
 
+    private String spo2Desc() {
+        return getString(R.string.spo2_allday_desc) + " ﾷ "
+                + getString(BridgePrefs.spo2AllDay(this)
+                        ? R.string.spo2_state_on : R.string.spo2_state_off);
+    }
+
+    private void showSpo2Dialog() {
+        CharSequence[] labels = {
+                getString(R.string.spo2_option_off),
+                getString(R.string.spo2_option_on),
+        };
+        int checked = BridgePrefs.spo2AllDay(this) ? 1 : 0;
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.spo2_dialog_title)
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    boolean on = which == 1;
+                    BridgePrefs.setSpo2AllDay(this, on);
+                    applyHealth(5, on);
+                    d.dismiss();
+                    refresh();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     /** Off-thread so a BLE write can never stall the UI. */
-    private void applyHealth(int which, boolean enabled) {
+private void applyHealth(int which, boolean enabled) {
         final Context app = getApplicationContext();
         new Thread(() -> {
             boolean sent = BandSyncService.sendHealthSwitch(app, which, enabled);
@@ -1590,6 +1621,7 @@ public class MainActivity extends AppCompatActivity {
 
         metricSamples.setText(String.valueOf(BridgePrefs.samples(this)));
         metricNights.setText(String.valueOf(BridgePrefs.nights(this)));
+        metricPending.setText(String.valueOf(BridgePrefs.pending(this)));
         long last = BridgePrefs.lastDataAt(this);
         metricLast.setText(last > 0
                 ? String.valueOf((System.currentTimeMillis() - last) / 60_000L) : "—");
