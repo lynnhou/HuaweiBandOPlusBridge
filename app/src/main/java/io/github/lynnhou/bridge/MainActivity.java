@@ -405,6 +405,7 @@ public class MainActivity extends AppCompatActivity {
                 false, null, null, () -> selectPage(PAGE_ROOT, true));
 
         // --- alarm interconnection: single entry → dialog with all options ---
+        LinearLayout alarm = findViewById(R.id.rows_alarm);
         addRow(alarm, R.drawable.ic_clock,
                 getString(R.string.alarm_interconnect), getString(R.string.alarm_interconnect_desc),
                 false, null, null, () -> showAlarmConfigDialog());
