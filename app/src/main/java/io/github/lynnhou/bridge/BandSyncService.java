@@ -170,7 +170,8 @@ public final class BandSyncService extends Service {
      * preference itself (synchronously on the UI thread), so a toggle made while the band
      * is disconnected is still remembered and re-sent on the next connect, exactly as
      * Huawei Health does. which: 0 = automatic stress, 1 = sensors, 2 = capability list,
-     * 3 = pulse-wave arrhythmia analysis (activate + auto detect + alert).
+     * 3 = pulse-wave arrhythmia analysis (activate + auto detect + alert),
+     * 5 = all-day continuous SpO2.
      */
     public static boolean sendHealthSwitch(Context context, int which, boolean enabled) {
         Context app = context.getApplicationContext();
@@ -182,13 +183,15 @@ public final class BandSyncService extends Service {
                 case 0 -> s.setStressEnabled(enabled);
                 case 1 -> s.enableHealthSensors(enabled);
                 case 3 -> s.setArrhythmiaEnabled(enabled);
+                case 5 -> { s.setSpo2AllDay(enabled); yield s.sendSpo2Switch(enabled); }
                 default -> enabled && s.uploadHealthFeatures();
             };
         }
         SyncLog.append(app, "health", "用户" + (enabled ? "开启" : "关闭") + "了"
-                + (which == 0 ? "自动压力检测" : which == 1 ? "连续心率/血氧/TruSleep"
+                + (which == 0 ? "自动压力检测" : which == 1 ? "连续心率/TruSleep"
                 : which == 3 ? "脉搏波心律失常分析"
-                : which == 4 ? "睡眠呼吸暂停筛查" : "脉搏波与心律失常能力清单")
+                : which == 4 ? "睡眠呼吸暂停筛查"
+                : which == 5 ? "血氧全天监测" : "脉搏波与心律失常能力清单")
                 + (sent ? " · 已下发手环" : " · 手环未连接，将在下次连接时重发"));
         return sent;
     }
@@ -440,6 +443,10 @@ public final class BandSyncService extends Service {
                                 s.syncNow();
                                 s.weatherChanged();
                                 s.nowPlayingChanged();
+                                // 血氧全天监测（0x24）：每次连接按用户设置重发，避免刚重置的
+                                // 手环回到全天连续（耗电 + 低温烫伤风险）。协议无频率字段。
+                                s.setSpo2AllDay(BridgePrefs.spo2AllDay(BandSyncService.this));
+                                s.sendSpo2Switch(BridgePrefs.spo2AllDay(BandSyncService.this));
                                 // Huawei Health re-enables the health sensors and re-uploads the
                                 // feature list on every connect; a reset band otherwise keeps
                                 // pressure / pulse-wave arrhythmia research switched off.
@@ -571,6 +578,8 @@ public final class BandSyncService extends Service {
                     });
                 }
             });
+            // SpO2 must be known before the worker's DeviceInit runs (it sends the 0x24 state).
+            session.setSpo2AllDay(BridgePrefs.spo2AllDay(this));
             session.start();
             notifyStatus("正在搜索手环");
         } catch (Throwable failure) {
