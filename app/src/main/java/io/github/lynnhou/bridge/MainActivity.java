@@ -1053,7 +1053,7 @@ private void applyHealth(int which, boolean enabled) {
         float x = (float) mainTabFor(page) * navTabWidth;
         navIndicator.animate().cancel();
         if (animate) {
-            navIndicator.animate().translationX(x).setDuration(PAGE_ANIM_MS)
+            navIndicator.animate().translationX(x).setDuration(480)
                     .setInterpolator(FLOW).start();
         } else {
             navIndicator.setTranslationX(x);
@@ -1061,106 +1061,30 @@ private void applyHealth(int which, boolean enabled) {
     }
 
     /**
-     * ColorOS 式页面推挤：旧页与新页在 380ms 里一起滑动（不再是“旧页滑走→空白→新页滑入”
-     * 的两段闪现）。前进：新页从右侧推入、旧页向左退出；返回：当前页向右滑出、父页从
-     * 左侧滑回——与系统预测性返回手势提交时的方向一致。新页标题即时切换。
+     * v1.3.6 验证过的整容器切换：pages 整体滑出 → 换页 → 滑入。
+     * （1.3.8-fix2 的分 section 推挤动画在真机上整页空白，已回退到这份稳定实现。）
      */
-    private static final long PAGE_ANIM_MS = 380L;
-
-    /** 进行中的推挤动画涉及的 section；连点/中断时用于全部复位。 */
-    private final List<View> pageAnimViews = new ArrayList<>();
-    /** 动画尚未落定的目标页；连点时先把上次目标固化，再开始新的推挤。 */
-    private int pendingPage = -1;
-
     private void selectPage(int page, boolean animate) {
         if (page < PAGE_HOME || page > PAGE_ROOT) return;
         if (isSubPage(page) && !isSubPage(currentPage)) lastMainPage = currentPage;
-        if (page == currentPage && pendingPage < 0) {
+        if (!animate || page == currentPage) {
             applyPage(page);
             animateNavTo(page, false);
             return;
         }
-        if (pendingPage >= 0) finishPageSwitch(pendingPage);   // 固化上一次未落定的切换
-        if (page == currentPage) {
-            applyPage(page);
-            animateNavTo(page, false);
-            return;
-        }
-        final int from = currentPage;
-        final int to = page;
-        pendingPage = to;
-        final int dir = to > from ? 1 : -1;
-        final float w = rootScroll.getWidth() > 0
+        int dir = page > currentPage ? 1 : -1;
+        float w = rootScroll.getWidth() > 0
                 ? rootScroll.getWidth() : getResources().getDisplayMetrics().widthPixels;
-        List<View> olds = sectionsOf(from);
-        List<View> news = sectionsOf(to);
-        pageAnimViews.clear();
-        pageAnimViews.addAll(olds);
-        pageAnimViews.addAll(news);
-        for (View v : olds) { v.setVisibility(View.VISIBLE); v.setTranslationX(0f); }
-        for (View v : news) { v.setVisibility(View.VISIBLE); v.setTranslationX(dir * w); }
-        // 新页标题即时切换，导航指示条同步流动
-        headerTitle.setText(titleRes(to));
-        headerBack.setVisibility(isSubPage(to) ? View.VISIBLE : View.GONE);
+        pages.animate().cancel();
+        pages.animate().translationX(-dir * w).setDuration(200)
+                .setInterpolator(FLOW)
+                .withEndAction(() -> {
+                    applyPage(page);
+                    pages.setTranslationX(dir * w);
+                    pages.animate().translationX(0f).setDuration(280)
+                            .setInterpolator(FLOW).start();
+                }).start();
         animateNavTo(page, true);
-        View lastNew = null;
-        for (View v : olds) {
-            v.animate().translationX(-dir * w).setDuration(PAGE_ANIM_MS)
-                    .setInterpolator(FLOW).start();
-        }
-        for (View v : news) {
-            lastNew = v;
-            v.animate().translationX(0f).setDuration(PAGE_ANIM_MS)
-                    .setInterpolator(FLOW).start();
-        }
-        if (lastNew != null) lastNew.animate().withEndAction(() -> finishPageSwitch(to));
-    }
-
-    /** 动画结束或被中断：复位所有位移，让目标页正式成为当前页。
-     *  cancel() 会同步触发 endAction 造成重入，因此迭代本地副本，字段先清空。 */
-    private void finishPageSwitch(int page) {
-        List<View> views = new ArrayList<>(pageAnimViews);
-        pageAnimViews.clear();
-        pendingPage = -1;
-        for (View v : views) {
-            v.animate().cancel();
-            v.setTranslationX(0f);
-        }
-        applyPage(page);
-    }
-
-    /** 一个页面由哪些 section 卡片组成（推挤动画整组一起动）。 */
-    private List<View> sectionsOf(int page) {
-        List<View> list = new ArrayList<>();
-        switch (page) {
-            case PAGE_HOME -> list.add(sectionStatus);
-            case PAGE_CONNECT -> {
-                list.add(sectionControls); list.add(sectionAlarm);
-                list.add(sectionLinked); list.add(sectionHealth);
-            }
-            case PAGE_DATA -> list.add(sectionDiag);
-            case PAGE_SETTINGS -> list.add(sectionSettings);
-            case PAGE_LOGS -> list.add(sectionLogs);
-            case PAGE_GUIDE -> list.add(sectionGuide);
-            case PAGE_ABOUT -> list.add(sectionAbout);
-            case PAGE_DONATE -> list.add(sectionDonate);
-            case PAGE_ROOT -> list.add(sectionRoot);
-        }
-        return list;
-    }
-
-    private int titleRes(int page) {
-        return switch (page) {
-            case PAGE_CONNECT -> R.string.header_connect;
-            case PAGE_DATA -> R.string.header_data;
-            case PAGE_SETTINGS -> R.string.header_settings;
-            case PAGE_GUIDE -> R.string.header_guide;
-            case PAGE_ABOUT -> R.string.header_about;
-            case PAGE_DONATE -> R.string.header_donate;
-            case PAGE_LOGS -> R.string.header_logs;
-            case PAGE_ROOT -> R.string.header_root;
-            default -> R.string.header_home;
-        };
     }
 
     private void applyPage(int page) {
@@ -1180,7 +1104,17 @@ private void applyHealth(int which, boolean enabled) {
         sectionDonate.setVisibility(page == PAGE_DONATE ? View.VISIBLE : View.GONE);
         sectionRoot.setVisibility(page == PAGE_ROOT ? View.VISIBLE : View.GONE);
 
-        headerTitle.setText(titleRes(page));
+        headerTitle.setText(switch (page) {
+            case PAGE_CONNECT -> R.string.header_connect;
+            case PAGE_DATA -> R.string.header_data;
+            case PAGE_SETTINGS -> R.string.header_settings;
+            case PAGE_GUIDE -> R.string.header_guide;
+            case PAGE_ABOUT -> R.string.header_about;
+            case PAGE_DONATE -> R.string.header_donate;
+            case PAGE_LOGS -> R.string.header_logs;
+            case PAGE_ROOT -> R.string.header_root;
+            default -> R.string.header_home;
+        });
         headerBack.setVisibility(isSubPage(page) ? View.VISIBLE : View.GONE);
 
         int selected = mainTabFor(page);
