@@ -363,22 +363,21 @@
                                                 android:textColor="@color/text_tertiary" />
                                         </LinearLayout>
                                     </LinearLayout>
-                                </LinearLayout>
+                                 </LinearLayout>
 
                                 <LinearLayout
-                                    <LinearLayout
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:orientation="horizontal"
-                                        android:gravity="center_vertical"
-                                        android:background="@drawable/metric_bg"
-                                        android:padding="8dp"
-                                        android:layout_marginStart="5dp">
-                                        <FrameLayout
-                                            android:layout_width="32dp"
-                                            android:layout_height="32dp"
-                                            android:background="@drawable/icon_bg_ok">
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical"
+                                    android:background="@drawable/metric_bg"
+                                    android:padding="8dp"
+                                    android:layout_marginStart="5dp">
+                                    <FrameLayout
+                                        android:layout_width="32dp"
+                                        android:layout_height="32dp"
+                                        android:background="@drawable/icon_bg_ok">
                                             <ImageView
                                                 android:layout_width="19dp"
                                                 android:layout_height="19dp"
