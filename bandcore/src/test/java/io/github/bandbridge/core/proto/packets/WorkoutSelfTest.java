@@ -90,13 +90,18 @@ public final class WorkoutSelfTest {
     private static void groupRequestRoundTrip() throws Exception {
         T.group("Workout request serialize → parse");
         HuaweiPacket.ParamsProvider pp = new HuaweiPacket.ParamsProvider();
-        byte[] countWire = concat(new Workout.WorkoutCount.Request(pp, 1_700_000_000, 1_710_000_000).serialize());
+        pp.setTransactionsCrypted(false);
+        Workout.WorkoutCount.Request countReq = new Workout.WorkoutCount.Request(pp, 1_700_000_000, 1_710_000_000);
+        countReq.setEncryption(false);
+        byte[] countWire = concat(countReq.serialize());
         HuaweiPacket parsed = new HuaweiPacket(pp).parse(countWire);
         T.yes("count request is complete", parsed.complete);
         T.eq("count service", Workout.id, parsed.serviceId);
         T.eq("count command", Workout.WorkoutCount.id, parsed.commandId);
 
-        byte[] totalsWire = concat(new Workout.WorkoutTotals.Request(pp, (short) 7).serialize());
+        Workout.WorkoutTotals.Request totalsReq = new Workout.WorkoutTotals.Request(pp, (short) 7);
+        totalsReq.setEncryption(false);
+        byte[] totalsWire = concat(totalsReq.serialize());
         HuaweiPacket totalsParsed = new HuaweiPacket(pp).parse(totalsWire);
         T.yes("totals request is complete", totalsParsed.complete);
         T.eq("totals command", Workout.WorkoutTotals.id, totalsParsed.commandId);
