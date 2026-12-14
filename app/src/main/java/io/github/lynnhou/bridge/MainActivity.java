@@ -113,7 +113,6 @@ public class MainActivity extends AppCompatActivity {
     private View navIndicator;
     private View pages;
     /** The alarm auto-sync cadence row; greyed out while the realtime mirror is on. */
-    private View alarmIntervalRow;
     private ScrollView rootScroll;
     private TextView headerTitle;
 
@@ -143,7 +142,6 @@ public class MainActivity extends AppCompatActivity {
     private TextView statusHeadline;
     private TextView deviceName;
     private TextView deviceBadge;
-    private TextView bridgeId;
     private TextView metricSamples;
     private TextView metricNights;
     private TextView metricPending;
@@ -245,7 +243,6 @@ public class MainActivity extends AppCompatActivity {
         statusHeadline = findViewById(R.id.status_headline);
         deviceName = findViewById(R.id.device_name);
         deviceBadge = findViewById(R.id.device_badge);
-        bridgeId = findViewById(R.id.bridge_id);
         metricSamples = findViewById(R.id.metric_samples);
         metricNights = findViewById(R.id.metric_nights);
         metricPending = findViewById(R.id.metric_pending);
@@ -407,39 +404,12 @@ public class MainActivity extends AppCompatActivity {
                 getString(R.string.row_root_entry), getString(R.string.row_root_entry_desc),
                 false, null, null, () -> selectPage(PAGE_ROOT, true));
 
-        // --- alarm interconnection: realtime mirror, no editor ---
-        LinearLayout alarm = findViewById(R.id.rows_alarm);
+        // --- alarm interconnection: single entry → dialog with all options ---
         addRow(alarm, R.drawable.ic_clock,
-                getString(R.string.alarm_mirror), getString(R.string.alarm_mirror_desc),
-                true, () -> BridgePrefs.alarmMirror(this), v -> {
-                    BridgePrefs.setAlarmMirror(this, v);
-                    AlarmBridge.applyMonitorMode(this);   // register/unregister + immediate sync
-                    refresh();     // 1.3.3: lock/unlock the cadence row immediately
-                }, null);
-        // 1.3.3: configurable auto-sync cadence, mutually exclusive with the realtime
-        // mirror above. While the mirror is on, the cadence is event-driven and locked;
-        // turning the mirror off unlocks the cadence (interval or manual-only).
-        addRow(alarm, R.drawable.ic_link,
-                getString(R.string.alarm_interval), getString(R.string.alarm_interval_desc),
-                false, null, null, () -> {
-                    if (BridgePrefs.alarmMirror(this)) {
-                        Toast.makeText(this, R.string.alarm_interval_locked_by_mirror,
-                                Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    showAlarmIntervalDialog();
-                });
-        alarmIntervalRow = alarm.getChildAt(alarm.getChildCount() - 1);
-        addRow(alarm, R.drawable.ic_link,
-                getString(R.string.alarm_sync_now), getString(R.string.alarm_sync_now_desc),
-                false, null, null, () -> {
-                    AlarmBridge.syncNow(this);
-                    Toast.makeText(this, R.string.alarm_sync_triggered, Toast.LENGTH_SHORT).show();
-                });
-        addRow(alarm, R.drawable.ic_info,
-                getString(R.string.alarm_read_only), getString(R.string.alarm_read_only_desc),
-                false, null, null, () -> readAlarms(true));
-        // 1.3.6: 表盘管理（尚未开发）—— 安装与切换功能待完善，入口在此。
+                getString(R.string.alarm_interconnect), getString(R.string.alarm_interconnect_desc),
+                false, null, null, () -> showAlarmConfigDialog());
+
+        // --- watch face management: single entry → dialog ---
         addRow(alarm, R.drawable.ic_device,
                 getString(R.string.watchface_manage), getString(R.string.watchface_manage_desc),
                 false, null, null, () -> showWatchfaceManageDialog());
@@ -815,6 +785,78 @@ public class MainActivity extends AppCompatActivity {
     }
 
     /** 表盘切换：读手环已装表盘列表，点选即激活。 */
+    /** 闹钟互联配置对话框（ColorOS 风格二级菜单）。 */
+    private void showAlarmConfigDialog() {
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(16);
+        content.setPadding(pad, pad, pad, pad);
+
+        // 实时映射开关
+        SwitchCompat mirror = new SwitchCompat(this);
+        mirror.setText(R.string.alarm_mirror);
+        mirror.setTextSize(14);
+        mirror.setChecked(BridgePrefs.alarmMirror(this));
+        mirror.setOnCheckedChangeListener((v, checked) -> {
+            BridgePrefs.setAlarmMirror(this, checked);
+            AlarmBridge.applyMonitorMode(this);
+            refresh();
+        });
+        content.addView(mirror);
+
+        // 同步频率
+        TextView intervalTitle = new TextView(this);
+        intervalTitle.setText(R.string.alarm_interval);
+        intervalTitle.setTextSize(13);
+        intervalTitle.setPadding(0, dp(12), 0, dp(4));
+        content.addView(intervalTitle);
+        if (BridgePrefs.alarmMirror(this)) {
+            TextView lockNote = new TextView(this);
+            lockNote.setText(R.string.alarm_interval_locked_by_mirror_desc);
+            lockNote.setTextSize(11);
+            lockNote.setTextColor(getResources().getColor(R.color.text_secondary));
+            content.addView(lockNote);
+        } else {
+            int current = BridgePrefs.alarmSyncIntervalMin(this);
+            String[] labels = {getString(R.string.alarm_interval_5m), getString(R.string.alarm_interval_15m),
+                    getString(R.string.alarm_interval_30m), getString(R.string.alarm_interval_60m),
+                    getString(R.string.alarm_interval_off)};
+            int checked = 3;
+            for (int i = 0; i < labels.length; i++) {
+                int[] mins = {5, 15, 30, 60, 0};
+                if (mins[i] == current) { checked = i; break; }
+            }
+            AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                    .setTitle(R.string.alarm_interval_dialog_title)
+                    .setSingleChoiceItems(labels, checked, (d, which) -> {
+                        int[] mins = {5, 15, 30, 60, 0};
+                        BridgePrefs.setAlarmSyncIntervalMin(this, mins[which]);
+                        AlarmBridge.applyMonitorMode(this);
+                        refresh();
+                    })
+                    .setNegativeButton(android.R.string.cancel, null);
+            builder.show();
+        }
+
+        // 立即同步 + 读取手环闹钟
+        TextView actions = new TextView(this);
+        actions.setText(R.string.alarm_sync_now_desc + "\n" + R.string.alarm_read_only_desc);
+        actions.setTextSize(11);
+        actions.setTextColor(getResources().getColor(R.color.text_secondary));
+        actions.setPadding(0, dp(12), 0, dp(4));
+        content.addView(actions);
+        content.setOnClickListener(v -> {
+            AlarmBridge.syncNow(this);
+            Toast.makeText(this, R.string.alarm_sync_triggered, Toast.LENGTH_SHORT).show();
+        });
+
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.alarm_interconnect)
+                .setView(content)
+                .setPositiveButton(android.R.string.ok, null)
+                .show();
+    }
+
     /** 表盘管理对话框（尚未开发）：安装 + 切换入口集中在此，标注功能待完善。 */
     private void showWatchfaceManageDialog() {
         BandSession s = BandSyncService.session();
@@ -1536,20 +1578,9 @@ public class MainActivity extends AppCompatActivity {
         }
 
         String headline = BridgePrefs.headline(this);
-        statusHeadline.setText(headline.isEmpty() ? BridgePrefs.status(this) : headline);
-
-        // 1.3.3: realtime mirror ON locks the sync cadence (greyed out); OFF unlocks it.
-        View intervalRow = alarmIntervalRow;
-        if (intervalRow != null) {
-            boolean mirrorOn = BridgePrefs.alarmMirror(this);
-            intervalRow.setAlpha(mirrorOn ? 0.4f : 1f);
-            TextView intervalDesc = intervalRow.findViewById(R.id.row_desc);
-            if (intervalDesc != null) {
-                intervalDesc.setText(mirrorOn
-                        ? getString(R.string.alarm_interval_locked_by_mirror_desc)
-                        : getString(R.string.alarm_interval_desc));
-            }
-        }
+        statusHeadline.setText(headline.isEmpty()
+                ? (running ? getString(R.string.status_running) : getString(R.string.status_stopped))
+                : headline);
 
         String device = BridgePrefs.device(this);
         deviceName.setText(device.isEmpty() ? getString(R.string.device_none) : device);
@@ -1557,8 +1588,6 @@ public class MainActivity extends AppCompatActivity {
                 ? R.string.device_badge_watch : R.string.device_badge_band));
         applyChip(deviceBadge, STATE_OK);
 
-        // Never show the raw OPPO binding id (an upstream Xiaomi-flavoured string).
-        bridgeId.setText(BridgePrefs.publicBridgeId(this));
 
         metricSamples.setText(String.valueOf(BridgePrefs.samples(this)));
         metricNights.setText(String.valueOf(BridgePrefs.nights(this)));

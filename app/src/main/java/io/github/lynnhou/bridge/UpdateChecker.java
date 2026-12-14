@@ -24,8 +24,11 @@ import java.util.concurrent.Executors;
 public final class UpdateChecker {
     private static final String TAG = "HuaweiOplusBridge";
     private static final String API = "https://api.github.com/repos/lynnhou/HuaweiBandOPlusBridge/releases/latest";
-    /** 永久最新版直链（GitHub 直连慢时可换 gh-proxy 前缀）。 */
-    private static final String APK_URL = "https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/latest/download/O2O-latest-release.apk";
+    /** 带版本号的 APK 直链（下载指定版本，不走 latest）。 */
+    private static String apkUrl(String tagName) {
+        return "https://github.com/lynnhou/HuaweiBandOPlusBridge/releases/download/"
+                + tagName + "/O2O-" + tagName.replace("v", "") + "-release.apk";
+    }
     private static final String PREF = "o2o_update";
 
     private static final ExecutorService IO = Executors.newSingleThreadExecutor(r -> {
@@ -155,7 +158,7 @@ public final class UpdateChecker {
                 .setPositiveButton(R.string.update_download, (d, which) -> {
                     try {
                         context.startActivity(new Intent(Intent.ACTION_VIEW,
-                                Uri.parse(APK_URL)));
+                                Uri.parse(apkUrl(tag))));
                     } catch (Throwable failure) {
                         Toast.makeText(context, R.string.update_download_failed, Toast.LENGTH_LONG).show();
                     }
