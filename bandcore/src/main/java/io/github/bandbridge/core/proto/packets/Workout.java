@@ -49,7 +49,7 @@ public final class Workout {
             public Response(HuaweiPacket.ParamsProvider pp) { super(pp); }
 
             @Override
-            public void parseTlv() {
+            public void parseTlv() throws HuaweiPacket.ParseException {
                 if (tlv.contains(0x7f)) {
                     error = tlv.getInteger(0x7f);
                     return;
@@ -99,7 +99,7 @@ public final class Workout {
             public Response(HuaweiPacket.ParamsProvider pp) { super(pp); }
 
             @Override
-            public void parseTlv() {
+            public void parseTlv() throws HuaweiPacket.ParseException {
                 if (tlv.contains(0x7f)) {
                     error = tlv.getInteger(0x7f);
                     return;
