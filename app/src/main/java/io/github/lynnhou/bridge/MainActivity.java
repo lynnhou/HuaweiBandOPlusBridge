@@ -690,7 +690,7 @@ private void applyHealth(int which, boolean enabled) {
         dialog.show();
     }
 
-    private void showAlarmIntervalDialog() {
+    private void showAlarmIntervalDialog(Runnable onChanged) {
         final int[] minutes = {5, 15, 30, 60, 0};
         CharSequence[] labels = {
                 getString(R.string.alarm_interval_5m),
@@ -709,6 +709,7 @@ private void applyHealth(int which, boolean enabled) {
                     AlarmBridge.applyMonitorMode(this);
                     d.dismiss();
                     refresh();
+                    if (onChanged != null) onChanged.run();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
@@ -814,77 +815,85 @@ private void applyHealth(int which, boolean enabled) {
         runOnUiThread(() -> Toast.makeText(MainActivity.this, text, Toast.LENGTH_LONG).show());
     }
 
-    /** 表盘切换：读手环已装表盘列表，点选即激活。 */
-    /** 闹钟互联配置对话框（ColorOS 风格二级菜单）。 */
+    /** 闹钟互联配置对话框（ColorOS 风格二级菜单）：罗列三项，逐项点选，不再内嵌二级弹窗。 */
     private void showAlarmConfigDialog() {
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(16);
+        int pad = dp(4);
         content.setPadding(pad, pad, pad, pad);
 
-        // 实时映射开关
-        SwitchCompat mirror = new SwitchCompat(this);
-        mirror.setText(R.string.alarm_mirror);
-        mirror.setTextSize(14);
+        // ① 实时镜像开关
+        View mirrorRow = LayoutInflater.from(this).inflate(R.layout.settings_row, content, false);
+        ((ImageView) mirrorRow.findViewById(R.id.row_icon)).setImageResource(R.drawable.ic_clock);
+        ((TextView) mirrorRow.findViewById(R.id.row_title)).setText(R.string.alarm_mirror);
+        ((TextView) mirrorRow.findViewById(R.id.row_desc)).setText(R.string.alarm_mirror_desc);
+        SwitchCompat mirror = mirrorRow.findViewById(R.id.row_switch);
+        mirrorRow.findViewById(R.id.row_arrow).setVisibility(View.GONE);
+        mirror.setVisibility(View.VISIBLE);
+
+        // ② 同步频率：点本行弹出选择；实时映射开启时锁定
+        View intervalRow = LayoutInflater.from(this).inflate(R.layout.settings_row, content, false);
+        ((ImageView) intervalRow.findViewById(R.id.row_icon)).setImageResource(R.drawable.ic_settings);
+        ((TextView) intervalRow.findViewById(R.id.row_title)).setText(R.string.alarm_interval);
+        TextView intervalDesc = intervalRow.findViewById(R.id.row_desc);
+        intervalRow.findViewById(R.id.row_switch).setVisibility(View.GONE);
+        intervalRow.findViewById(R.id.row_arrow).setVisibility(View.VISIBLE);
+
+        Runnable updateIntervalDesc = () -> intervalDesc.setText(
+                BridgePrefs.alarmMirror(this)
+                        ? getString(R.string.alarm_interval_locked_by_mirror)
+                        : getString(R.string.alarm_interval_desc_current, currentIntervalLabel()));
+
         mirror.setChecked(BridgePrefs.alarmMirror(this));
         mirror.setOnCheckedChangeListener((v, checked) -> {
             BridgePrefs.setAlarmMirror(this, checked);
             AlarmBridge.applyMonitorMode(this);
+            updateIntervalDesc.run();
             refresh();
         });
-        content.addView(mirror);
+        mirrorRow.setOnClickListener(v -> mirror.toggle());
 
-        // 同步频率
-        TextView intervalTitle = new TextView(this);
-        intervalTitle.setText(R.string.alarm_interval);
-        intervalTitle.setTextSize(13);
-        intervalTitle.setPadding(0, dp(12), 0, dp(4));
-        content.addView(intervalTitle);
-        if (BridgePrefs.alarmMirror(this)) {
-            TextView lockNote = new TextView(this);
-            lockNote.setText(R.string.alarm_interval_locked_by_mirror_desc);
-            lockNote.setTextSize(11);
-            lockNote.setTextColor(getResources().getColor(R.color.text_secondary));
-            content.addView(lockNote);
-        } else {
-            int current = BridgePrefs.alarmSyncIntervalMin(this);
-            String[] labels = {getString(R.string.alarm_interval_5m), getString(R.string.alarm_interval_15m),
-                    getString(R.string.alarm_interval_30m), getString(R.string.alarm_interval_60m),
-                    getString(R.string.alarm_interval_off)};
-            int checked = 3;
-            for (int i = 0; i < labels.length; i++) {
-                int[] mins = {5, 15, 30, 60, 0};
-                if (mins[i] == current) { checked = i; break; }
+        intervalRow.setOnClickListener(v -> {
+            if (BridgePrefs.alarmMirror(this)) {
+                Toast.makeText(this, R.string.alarm_interval_locked_by_mirror_desc,
+                        Toast.LENGTH_SHORT).show();
+            } else {
+                showAlarmIntervalDialog(updateIntervalDesc);
             }
-            AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                    .setTitle(R.string.alarm_interval_dialog_title)
-                    .setSingleChoiceItems(labels, checked, (d, which) -> {
-                        int[] mins = {5, 15, 30, 60, 0};
-                        BridgePrefs.setAlarmSyncIntervalMin(this, mins[which]);
-                        AlarmBridge.applyMonitorMode(this);
-                        refresh();
-                    })
-                    .setNegativeButton(android.R.string.cancel, null);
-            builder.show();
-        }
+        });
 
-        // 立即同步 + 读取手环闹钟
-        TextView actions = new TextView(this);
-        actions.setText(R.string.alarm_sync_now_desc + "\n" + R.string.alarm_read_only_desc);
-        actions.setTextSize(11);
-        actions.setTextColor(getResources().getColor(R.color.text_secondary));
-        actions.setPadding(0, dp(12), 0, dp(4));
-        content.addView(actions);
-        content.setOnClickListener(v -> {
+        // ③ 立即同步
+        View syncRow = LayoutInflater.from(this).inflate(R.layout.settings_row, content, false);
+        ((ImageView) syncRow.findViewById(R.id.row_icon)).setImageResource(R.drawable.ic_check);
+        ((TextView) syncRow.findViewById(R.id.row_title)).setText(R.string.alarm_sync_now);
+        ((TextView) syncRow.findViewById(R.id.row_desc)).setText(R.string.alarm_sync_now_desc);
+        syncRow.findViewById(R.id.row_switch).setVisibility(View.GONE);
+        syncRow.findViewById(R.id.row_arrow).setVisibility(View.VISIBLE);
+        syncRow.setOnClickListener(v -> {
             AlarmBridge.syncNow(this);
             Toast.makeText(this, R.string.alarm_sync_triggered, Toast.LENGTH_SHORT).show();
         });
+
+        updateIntervalDesc.run();
+        content.addView(mirrorRow);
+        content.addView(intervalRow);
+        content.addView(syncRow);
 
         new AlertDialog.Builder(this)
                 .setTitle(R.string.alarm_interconnect)
                 .setView(content)
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
+    }
+
+    /** 当前同步频率的短标签（供闹钟互联列表行展示）。 */
+    private String currentIntervalLabel() {
+        int current = BridgePrefs.alarmSyncIntervalMin(this);
+        return getString(current == 5 ? R.string.alarm_interval_5m
+                : current == 15 ? R.string.alarm_interval_15m
+                : current == 30 ? R.string.alarm_interval_30m
+                : current == 60 ? R.string.alarm_interval_60m
+                : R.string.alarm_interval_off);
     }
 
     /** 表盘管理对话框（尚未开发）：安装 + 切换入口集中在此，标注功能待完善。 */
@@ -1005,6 +1014,7 @@ private void applyHealth(int which, boolean enabled) {
         aboutLink.setPaintFlags(aboutLink.getPaintFlags() | Paint.UNDERLINE_TEXT_FLAG);
         aboutLink.setOnClickListener(v -> openRepository());
         findViewById(R.id.btn_logs).setOnClickListener(v -> selectPage(PAGE_LOGS, true));
+        findViewById(R.id.btn_home_donate).setOnClickListener(v -> selectPage(PAGE_DONATE, true));
         findViewById(R.id.btn_log_clear).setOnClickListener(v -> confirmClearLogs());
         findViewById(R.id.btn_donate_wechat).setOnClickListener(v -> donateWechat());
         findViewById(R.id.btn_donate_alipay).setOnClickListener(v -> donateAlipay());
@@ -1043,7 +1053,7 @@ private void applyHealth(int which, boolean enabled) {
         float x = (float) mainTabFor(page) * navTabWidth;
         navIndicator.animate().cancel();
         if (animate) {
-            navIndicator.animate().translationX(x).setDuration(480)
+            navIndicator.animate().translationX(x).setDuration(PAGE_ANIM_MS)
                     .setInterpolator(FLOW).start();
         } else {
             navIndicator.setTranslationX(x);
@@ -1051,31 +1061,106 @@ private void applyHealth(int which, boolean enabled) {
     }
 
     /**
-     * Continuous flow: the old page slides fully off to one side (no fade / flash), the
-     * new content is swapped in and slides in from the opposite side on the same rhythm
-     * as the nav indicator. Secondary pages keep their parent tab highlighted.
+     * ColorOS 式页面推挤：旧页与新页在 380ms 里一起滑动（不再是“旧页滑走→空白→新页滑入”
+     * 的两段闪现）。前进：新页从右侧推入、旧页向左退出；返回：当前页向右滑出、父页从
+     * 左侧滑回——与系统预测性返回手势提交时的方向一致。新页标题即时切换。
      */
+    private static final long PAGE_ANIM_MS = 380L;
+
+    /** 进行中的推挤动画涉及的 section；连点/中断时用于全部复位。 */
+    private final List<View> pageAnimViews = new ArrayList<>();
+    /** 动画尚未落定的目标页；连点时先把上次目标固化，再开始新的推挤。 */
+    private int pendingPage = -1;
+
     private void selectPage(int page, boolean animate) {
         if (page < PAGE_HOME || page > PAGE_ROOT) return;
         if (isSubPage(page) && !isSubPage(currentPage)) lastMainPage = currentPage;
-        if (!animate || page == currentPage) {
+        if (page == currentPage && pendingPage < 0) {
             applyPage(page);
             animateNavTo(page, false);
             return;
         }
-        int dir = page > currentPage ? 1 : -1;
-        float w = rootScroll.getWidth() > 0
+        if (pendingPage >= 0) finishPageSwitch(pendingPage);   // 固化上一次未落定的切换
+        if (page == currentPage) {
+            applyPage(page);
+            animateNavTo(page, false);
+            return;
+        }
+        final int from = currentPage;
+        final int to = page;
+        pendingPage = to;
+        final int dir = to > from ? 1 : -1;
+        final float w = rootScroll.getWidth() > 0
                 ? rootScroll.getWidth() : getResources().getDisplayMetrics().widthPixels;
-        pages.animate().cancel();
-        pages.animate().translationX(-dir * w).setDuration(200)
-                .setInterpolator(FLOW)
-                .withEndAction(() -> {
-                    applyPage(page);
-                    pages.setTranslationX(dir * w);
-                    pages.animate().translationX(0f).setDuration(280)
-                            .setInterpolator(FLOW).start();
-                }).start();
+        List<View> olds = sectionsOf(from);
+        List<View> news = sectionsOf(to);
+        pageAnimViews.clear();
+        pageAnimViews.addAll(olds);
+        pageAnimViews.addAll(news);
+        for (View v : olds) { v.setVisibility(View.VISIBLE); v.setTranslationX(0f); }
+        for (View v : news) { v.setVisibility(View.VISIBLE); v.setTranslationX(dir * w); }
+        // 新页标题即时切换，导航指示条同步流动
+        headerTitle.setText(titleRes(to));
+        headerBack.setVisibility(isSubPage(to) ? View.VISIBLE : View.GONE);
         animateNavTo(page, true);
+        View lastNew = null;
+        for (View v : olds) {
+            v.animate().translationX(-dir * w).setDuration(PAGE_ANIM_MS)
+                    .setInterpolator(FLOW).start();
+        }
+        for (View v : news) {
+            lastNew = v;
+            v.animate().translationX(0f).setDuration(PAGE_ANIM_MS)
+                    .setInterpolator(FLOW).start();
+        }
+        if (lastNew != null) lastNew.animate().withEndAction(() -> finishPageSwitch(to));
+    }
+
+    /** 动画结束或被中断：复位所有位移，让目标页正式成为当前页。
+     *  cancel() 会同步触发 endAction 造成重入，因此迭代本地副本，字段先清空。 */
+    private void finishPageSwitch(int page) {
+        List<View> views = new ArrayList<>(pageAnimViews);
+        pageAnimViews.clear();
+        pendingPage = -1;
+        for (View v : views) {
+            v.animate().cancel();
+            v.setTranslationX(0f);
+        }
+        applyPage(page);
+    }
+
+    /** 一个页面由哪些 section 卡片组成（推挤动画整组一起动）。 */
+    private List<View> sectionsOf(int page) {
+        List<View> list = new ArrayList<>();
+        switch (page) {
+            case PAGE_HOME -> list.add(sectionStatus);
+            case PAGE_CONNECT -> {
+                list.add(sectionControls); list.add(sectionAlarm);
+                list.add(sectionLinked); list.add(sectionHealth);
+            }
+            case PAGE_DATA -> list.add(sectionDiag);
+            case PAGE_SETTINGS -> list.add(sectionSettings);
+            case PAGE_LOGS -> list.add(sectionLogs);
+            case PAGE_GUIDE -> list.add(sectionGuide);
+            case PAGE_ABOUT -> list.add(sectionAbout);
+            case PAGE_DONATE -> list.add(sectionDonate);
+            case PAGE_ROOT -> list.add(sectionRoot);
+        }
+        return list;
+    }
+
+    private int titleRes(int page) {
+        return switch (page) {
+            case PAGE_CONNECT -> R.string.header_connect;
+            case PAGE_DATA -> R.string.header_data;
+            case PAGE_SETTINGS -> R.string.header_settings;
+            case PAGE_GUIDE -> R.string.header_guide;
+            case PAGE_ABOUT -> R.string.header_about;
+            case PAGE_DONATE -> R.string.header_donate;
+            case PAGE_LOGS -> R.string.header_logs;
+            case PAGE_ROOT -> R.string.header_root;
+            default -> R.string.header_home;
+        };
     }
 
     private void applyPage(int page) {
@@ -1095,17 +1180,7 @@ private void applyHealth(int which, boolean enabled) {
         sectionDonate.setVisibility(page == PAGE_DONATE ? View.VISIBLE : View.GONE);
         sectionRoot.setVisibility(page == PAGE_ROOT ? View.VISIBLE : View.GONE);
 
-        headerTitle.setText(switch (page) {
-            case PAGE_CONNECT -> R.string.header_connect;
-            case PAGE_DATA -> R.string.header_data;
-            case PAGE_SETTINGS -> R.string.header_settings;
-            case PAGE_GUIDE -> R.string.header_guide;
-            case PAGE_ABOUT -> R.string.header_about;
-            case PAGE_DONATE -> R.string.header_donate;
-            case PAGE_LOGS -> R.string.header_logs;
-            case PAGE_ROOT -> R.string.header_root;
-            default -> R.string.header_home;
-        });
+        headerTitle.setText(titleRes(page));
         headerBack.setVisibility(isSubPage(page) ? View.VISIBLE : View.GONE);
 
         int selected = mainTabFor(page);
