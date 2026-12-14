@@ -192,14 +192,30 @@ public final class BridgePrefs {
 
     /**
      * Software-side health switches, mirroring what Huawei Health re-sends on every connect.
-     * All three default on so a freshly reset band immediately gets continuous HR / SpO2 /
+     * The master switch defaults on so a freshly reset band immediately gets continuous HR /
      * TruSleep, the automatic stress switch and the pulse-wave / arrhythmia capability list.
+     * SpO2 is deliberately NOT part of this anymore: all-day continuous SpO2 (0x24) drains
+     * battery and can low-temperature-burn the wrist, and Huawei Health's own default is
+     * OFF (the band then only measures during sleep and manual checks). It has its own
+     * preference below.
      */
     public static void setHealthSensors(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("healthSensors", enabled).apply();
     }
     public static boolean healthSensors(Context context) {
         return prefs(context).getBoolean("healthSensors", true);
+    }
+
+    /**
+     * 血氧全天连续监测（FitnessData 0x24，协议只有开/关布尔，没有频率字段）。
+     * 默认关闭 = 华为运动健康同款默认：仅睡眠（TruSleep 摘要含血氧）与手动测量时记录，
+     * 省电且避免低温烫伤。每次连接按用户设置重发。
+     */
+    public static void setSpo2AllDay(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("spo2AllDay", enabled).apply();
+    }
+    public static boolean spo2AllDay(Context context) {
+        return prefs(context).getBoolean("spo2AllDay", false);
     }
 
     public static void setHealthFeatures(Context context, boolean enabled) {
