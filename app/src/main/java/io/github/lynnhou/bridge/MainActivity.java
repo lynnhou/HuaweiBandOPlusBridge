@@ -144,7 +144,6 @@ public class MainActivity extends AppCompatActivity {
     private TextView deviceBadge;
     private TextView metricSamples;
     private TextView metricNights;
-    private TextView metricPending;
     private TextView metricLast;
     private TextView alarmStatus;
     private TextView rootStatus;
@@ -245,7 +244,6 @@ public class MainActivity extends AppCompatActivity {
         deviceBadge = findViewById(R.id.device_badge);
         metricSamples = findViewById(R.id.metric_samples);
         metricNights = findViewById(R.id.metric_nights);
-        metricPending = findViewById(R.id.metric_pending);
         metricLast = findViewById(R.id.metric_last);
         alarmStatus = findViewById(R.id.alarm_status);
         rootStatus = findViewById(R.id.root_status);
@@ -1592,8 +1590,6 @@ public class MainActivity extends AppCompatActivity {
 
         metricSamples.setText(String.valueOf(BridgePrefs.samples(this)));
         metricNights.setText(String.valueOf(BridgePrefs.nights(this)));
-        int pending = BridgePrefs.pending(this);
-        metricPending.setText(pending < 0 ? "—" : String.valueOf(pending));
         long last = BridgePrefs.lastDataAt(this);
         metricLast.setText(last > 0
                 ? String.valueOf((System.currentTimeMillis() - last) / 60_000L) : "—");

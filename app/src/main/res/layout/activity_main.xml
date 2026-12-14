@@ -366,62 +366,6 @@
                                 </LinearLayout>
 
                                 <LinearLayout
-                                    android:layout_width="match_parent"
-                                    android:layout_height="wrap_content"
-                                    android:orientation="horizontal"
-                                    android:layout_marginTop="10dp">
-                                    <LinearLayout
-                                        android:layout_width="0dp"
-                                        android:layout_height="wrap_content"
-                                        android:layout_weight="1"
-                                        android:orientation="horizontal"
-                                        android:gravity="center_vertical"
-                                        android:background="@drawable/metric_bg"
-                                        android:padding="8dp"
-                                        android:layout_marginEnd="5dp">
-                                        <FrameLayout
-                                            android:layout_width="32dp"
-                                            android:layout_height="32dp"
-                                            android:background="@drawable/icon_bg_warn">
-                                            <ImageView
-                                                android:layout_width="19dp"
-                                                android:layout_height="19dp"
-                                                android:layout_gravity="center"
-                                                android:src="@drawable/ic_queue"
-                                                android:contentDescription="@string/metric_pending" />
-                                        </FrameLayout>
-                                        <LinearLayout
-                                            android:layout_width="0dp"
-                                            android:layout_height="wrap_content"
-                                            android:layout_weight="1"
-                                            android:layout_marginStart="8dp"
-                                            android:orientation="vertical">
-                                            <TextView
-                                                android:id="@+id/metric_pending"
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:text="0"
-                                                android:textSize="19sp"
-                                                android:textStyle="bold"
-                                                android:textColor="@color/text_primary"
-                                                android:includeFontPadding="false" />
-                                            <TextView
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:text="@string/metric_pending"
-                                                android:textSize="10sp"
-                                                android:textColor="@color/text_secondary" />
-                                            <TextView
-                                                android:layout_width="wrap_content"
-                                                android:layout_height="wrap_content"
-                                                android:layout_marginTop="1dp"
-                                                android:singleLine="true"
-                                                android:ellipsize="end"
-                                                android:text="@string/metric_pending_types"
-                                                android:textSize="9sp"
-                                                android:textColor="@color/text_tertiary" />
-                                        </LinearLayout>
-                                    </LinearLayout>
                                     <LinearLayout
                                         android:layout_width="0dp"
                                         android:layout_height="wrap_content"
