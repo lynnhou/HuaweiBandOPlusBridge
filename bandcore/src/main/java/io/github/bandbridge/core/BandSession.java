@@ -1046,9 +1046,9 @@ public final class BandSession {
                距离直接来自手环的 workout 摘要，OPPO 健康按正确类型显示（徒步 = 506）。
                窗口取最近 7 天：手环存储有限，且刚结束的运动下一轮就能拉到。 */
             if (System.currentTimeMillis() - lastWorkoutAt > 30 * 60000L) {
-                List<WorkoutSync.Summary> got = new WorkoutSync(rr).run((int) (now - 7 * 86400L), (int) now);
+                List<WorkoutSync.Summary> workouts = new WorkoutSync(rr).run((int) (now - 7 * 86400L), (int) now);
                 if (myGen != gen) return;
-                workoutSummaries = got;
+                workoutSummaries = workouts;
                 lastWorkoutAt = System.currentTimeMillis();
             }
 
