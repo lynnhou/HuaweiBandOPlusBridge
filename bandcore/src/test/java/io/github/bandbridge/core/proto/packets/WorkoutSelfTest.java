@@ -105,8 +105,8 @@ public final class WorkoutSelfTest {
         HuaweiPacket totalsParsed = new HuaweiPacket(pp).parse(totalsWire);
         T.yes("totals request is complete", totalsParsed.complete);
         T.eq("totals command", Workout.WorkoutTotals.id, totalsParsed.commandId);
-        // TLV section starts after the 8-byte frame header
-        HuaweiTLV tlv = new HuaweiTLV().parse(totalsWire, 8, totalsWire.length - 8);
+        // TLV section: magic(1) + len(2) + marker(1) + svc(1) + cmd(1), then CRC(2) at the end
+        HuaweiTLV tlv = new HuaweiTLV().parse(totalsWire, 6, totalsWire.length - 8);
         T.eq("totals request carries the workout number", Short.valueOf((short) 7),
                 tlv.getObject(0x81).getShort(0x02));
     }
