@@ -268,6 +268,8 @@ GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据�
 - **1.1.0** — 0x08 闹钟协议、互联能力、压力开关、Open-Meteo、Band 9–11
 - **1.0.x** — 持久连接、压力写入、音乐控制、固定签名
 
+> **设置持久化**：1.3.4 起包名迁移（旧→新），Android 视为全新应用，**所有设置一次性重置**——这是包名变更的预期行为，非 bug。1.3.4 之后所有更新（同包名同签名）设置全部保留，不会再重置。
+>
 > **发新版后同步 LSPosed 模块库**：在 Xposed-Modules-Repo/io.github.lynnhou.bridge 建带 APK 的 release（tag 版本号-版本名，如 17-1.3.5），机器人自动登记进官方模块库；主仓库 release 的 latest 直链自动指向新版，无需改动。
 
 ---

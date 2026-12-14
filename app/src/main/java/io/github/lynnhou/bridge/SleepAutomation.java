@@ -106,7 +106,8 @@ public final class SleepAutomation {
                 }
             }
         } catch (Throwable ignored) { }
-        p.edit().remove("wakeAt").putLong("lastNight", 0).apply();
+        // 不清除 lastNight：同一晚数据不应反复触发免打扰（否则循环：触发→恢复→再触发）
+        p.edit().remove("wakeAt").apply();
         if (!restored) {
             // 恢复失败（如权限被撤），30 分钟后再试
             schedulePeriodicCheck(app);
