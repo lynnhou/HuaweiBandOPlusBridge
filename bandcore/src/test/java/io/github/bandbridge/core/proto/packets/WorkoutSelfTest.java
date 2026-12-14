@@ -32,7 +32,7 @@ public final class WorkoutSelfTest {
                         .put(0x85, sub2));
 
         Workout.WorkoutCount.Response r = new Workout.WorkoutCount.Response(new HuaweiPacket.ParamsProvider());
-        r.tlv = new HuaweiTLV().parse(wire.serialize());
+        r.setTlv(new HuaweiTLV().parse(wire.serialize()));
         r.parseTlv();
 
         T.eq("count", (short) 2, r.count);
@@ -57,7 +57,7 @@ public final class WorkoutSelfTest {
                         .put(0x14, (byte) 8));
 
         Workout.WorkoutTotals.Response r = new Workout.WorkoutTotals.Response(new HuaweiPacket.ParamsProvider());
-        r.tlv = new HuaweiTLV().parse(wire.serialize());
+        r.setTlv(new HuaweiTLV().parse(wire.serialize()));
         r.parseTlv();
 
         T.eq("start", 1_700_000_000, r.startSec);
@@ -74,13 +74,13 @@ public final class WorkoutSelfTest {
     private static void groupErrorResponses() throws Exception {
         T.group("Workout error answers");
         Workout.WorkoutCount.Response countErr = new Workout.WorkoutCount.Response(new HuaweiPacket.ParamsProvider());
-        countErr.tlv = new HuaweiTLV().parse(new HuaweiTLV().put(0x7f, 0x249F1).serialize());
+        countErr.setTlv(new HuaweiTLV().parse(new HuaweiTLV().put(0x7f, 0x249F1).serialize()));
         countErr.parseTlv();
         T.eq("count error tag", Integer.valueOf(0x249F1), countErr.error);
         T.eq("count error zeroes the list", 0, countErr.numbers.size());
 
         Workout.WorkoutTotals.Response totalsErr = new Workout.WorkoutTotals.Response(new HuaweiPacket.ParamsProvider());
-        totalsErr.tlv = new HuaweiTLV().parse(new HuaweiTLV().put(0x7f, 0x000186A0).serialize());
+        totalsErr.setTlv(new HuaweiTLV().parse(new HuaweiTLV().put(0x7f, 0x000186A0).serialize()));
         totalsErr.parseTlv();
         T.eq("totals error tag", Integer.valueOf(0x000186A0), totalsErr.error);
     }
