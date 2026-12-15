@@ -314,7 +314,9 @@ public final class HealthBridge {
                 if (enqueue(store, deviceId, "stress", minute, minute + MINUTE_MS,
                         e.getValue(), "continuous", zone, false, null, stats)) kept++;
             }
-            BridgePrefs.setStress(context, kept);
+            // Cumulative: once written, later rounds add 0 — the count must not regress
+            // or the diagnostics row would flip back to "no readings" after the first sync.
+            BridgePrefs.setStress(context, BridgePrefs.stress(context) + kept);
         } catch (Throwable failure) {
             Log.w(TAG, "stress sync failed", failure);
             if (stats.firstError == null) stats.firstError = "压力：" + failure.getClass().getSimpleName();
@@ -398,7 +400,8 @@ public final class HealthBridge {
                 }
                 }
             }
-            BridgePrefs.setWorkouts(context, stats.workouts);
+            // Cumulative like stress: later rounds add 0, the count must not regress.
+            BridgePrefs.setWorkouts(context, BridgePrefs.workouts(context) + stats.workouts);
         } catch (Throwable failure) {
             Log.w(TAG, "workout sync failed: " + failure);
             if (stats.firstError == null) stats.firstError = "运动：" + failure.getClass().getSimpleName();
