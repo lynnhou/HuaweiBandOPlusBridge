@@ -358,19 +358,19 @@ public final class BandSession {
     }
 
     /** Send the three FitnessData sensor switches Huawei Health re-applies on every connect.
-     * SpO2 follows its own preference ({@link #spo2AllDay}): the 0x24 switch has no frequency
-     * field in the protocol, so "off" (Huawei's default) is the only battery/burn-safe mode. */
+     * SpO2 follows its own mode ({@link #spo2Mode}): 0x24 only in all-day mode (2);
+     * sleep SpO2 comes from TruSleep and is written to OPPO by the app. */
     public boolean enableHealthSensors(boolean enabled) {
         RequestRunner r = runner;
         if (phase != PHASE_READY || r == null) return false;
         try {
             HuaweiPacket.ParamsProvider pp = r.params();
             r.sendOnly(new FitnessData.EnableAutomaticHeartrate.Request(pp, enabled));
-            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled && spo2AllDay));
+            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled && spo2Mode == 2));
             r.sendOnly(new FitnessData.TruSleep.Request(pp, enabled));
             Probe.post("hwhealth", "sensors | autoHR/truSleep "
                     + (enabled ? "on" : "off") + " autoSpO2 "
-                    + (enabled && spo2AllDay ? "on" : "off"));
+                    + (enabled && spo2Mode == 2 ? "on" : "off"));
             return true;
         } catch (Throwable t) {
             Probe.post("hwhealth", "sensor fail | " + t.getClass().getSimpleName());
@@ -379,14 +379,14 @@ public final class BandSession {
     }
 
     /**
-     * 血氧全天连续监测（FitnessData 0x24）：协议只有一个布尔，没有检测频率/间隔字段
-     * （GB 与 joyofit 逆向一致）。false = 华为运动健康默认（仅睡眠与手动测量）。
+     * 血氧监测模式：0 = 关闭，1 = 睡眠自动监测，2 = 全天连续监测（发 0x24）。
+     * 睡眠血氧由 TruSleep 采集，app 侧写入 OPPO 睡眠索引。
      */
-    private volatile boolean spo2AllDay = false;
+    private volatile int spo2Mode = 0;
 
-    /** Update the session's SpO2 preference; re-applied on every connect. */
-    public void setSpo2AllDay(boolean on) { spo2AllDay = on; }
-    public boolean spo2AllDay() { return spo2AllDay; }
+    /** Update the session's SpO2 mode; re-applied on every connect. */
+    public void setSpo2Mode(int mode) { spo2Mode = mode; }
+    public int spo2Mode() { return spo2Mode; }
 
     /** Send only the 0x24 SpO2 switch; false when not connected (retried on next connect). */
     public boolean sendSpo2Switch(boolean on) {
@@ -796,7 +796,7 @@ public final class BandSession {
                 RequestRunner rr = new RequestRunner(a.getParamsProvider(), slice -> { HuaweiLink l = link; if (l != null) l.send(slice); });
                 runner = rr;
                 DeviceInit init = new DeviceInit(rr);
-                init.spo2AllDay = spo2AllDay;
+                init.spo2Mode = spo2Mode;
                 init.run();
                 if (myGen != gen) return;
                 deviceInit = init;
