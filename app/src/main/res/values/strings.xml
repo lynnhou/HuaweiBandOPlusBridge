@@ -303,6 +303,7 @@
     <string name="health_arrhythmia">脉搏波心律失常分析</string>
     <string name="health_arrhythmia_desc">能力清单上传后下发激活 / 自动检测 / 提醒三条开关（DataSync 900300004/002/009），手环端周期测量与异常提醒无需华为运动健康激活</string>
     <string name="band_apnea_rdi">睡眠呼吸暂停 RDI（手环自测）</string>
+    <string name="diag_apnea_not_supported">OPPO 健康不展示第三方手环的呼吸暂停数据（不支持）—— 筛查开关已移除；手环 TruSleep 自测 RDI 仍在采集，仅 O2O 诊断页可见</string>
     <string name="diag_apnea_oppo_note">OPPO 健康不展示此数据（其呼吸暂停模块仅服务自家手表）</string>
     <string name="health_switch_pending">手环未连接，设置已保存，下次连接时自动重发</string>
     <string name="health_switch_failed">下发失败，设置已保存，下次连接时会自动重试</string>
