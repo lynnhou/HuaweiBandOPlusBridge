@@ -145,6 +145,20 @@ public final class HuaweiWeatherSource {
         return true;
     }
 
+    /** True when OPPO Health's own weather snapshot is fresh (the band can show weather
+     * even when the independent Open-Meteo cache is still empty). Cheap: one provider call. */
+    public static boolean snapshotFresh(Context context) {
+        try {
+            Bundle response = context.getApplicationContext().getContentResolver()
+                    .call(android.net.Uri.parse(URI), "getSnapshot", null, null);
+            if (response == null) return false;
+            long updated = response.getLong("updatedAtMs", 0L);
+            return updated > 0 && System.currentTimeMillis() - updated <= MAX_AGE_MS;
+        } catch (Throwable failure) {
+            return false;
+        }
+    }
+
     /** Short status string for the weather diagnostic row. */
     public static String describe(Context context) {
         JSONObject w = OpenMeteoWeather.read(context);
