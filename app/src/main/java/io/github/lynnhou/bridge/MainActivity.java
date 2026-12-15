@@ -443,8 +443,8 @@ public class MainActivity extends AppCompatActivity {
                     BridgePrefs.setHealthSensors(this, v);
                     applyHealth(1, v);
                 }, null);
-        // 血氧全天连续监测（0x24）：协议只有布尔，没有频率字段。华为默认=关闭，
-        // 只在睡眠与手动测量时记录；全天连续耗电且可能低温烫伤。
+        // 血氧监测设置：关闭 / 睡眠自动监测 / 全天连续监测（默认关闭）
+        // 睡眠血氧由 TruSleep 采集、软件端写入 OPPO；全天连续另发 0x24
         addActionRow(health, R.drawable.ic_pulse,
                 getString(R.string.spo2_allday), this::spo2Desc, this::showSpo2Dialog);
         addRow(health, R.drawable.ic_device,
@@ -568,23 +568,25 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private String spo2Desc() {
-        return getString(R.string.spo2_allday_desc) + " ﾷ "
-                + getString(BridgePrefs.spo2AllDay(this)
-                        ? R.string.spo2_state_on : R.string.spo2_state_off);
+        return getString(switch (BridgePrefs.spo2Mode(this)) {
+            case 1 -> R.string.spo2_state_sleep;
+            case 2 -> R.string.spo2_state_allday;
+            default -> R.string.spo2_state_off;
+        });
     }
 
     private void showSpo2Dialog() {
-        CharSequence[] labels = {
+        int current = BridgePrefs.spo2Mode(this);
+        String[] labels = {
                 getString(R.string.spo2_option_off),
-                getString(R.string.spo2_option_on),
+                getString(R.string.spo2_option_sleep),
+                getString(R.string.spo2_option_allday),
         };
-        int checked = BridgePrefs.spo2AllDay(this) ? 1 : 0;
         new AlertDialog.Builder(this)
                 .setTitle(R.string.spo2_dialog_title)
-                .setSingleChoiceItems(labels, checked, (d, which) -> {
-                    boolean on = which == 1;
-                    BridgePrefs.setSpo2AllDay(this, on);
-                    applyHealth(5, on);
+                .setSingleChoiceItems(labels, current, (d, which) -> {
+                    BridgePrefs.setSpo2Mode(this, which);
+                    applyHealth(5, which == 2);
                     d.dismiss();
                     refresh();
                 })
