@@ -196,15 +196,7 @@ public final class BandSyncService extends Service {
                 : which == 3 ? "脉搏波心律失常分析"
                 : which == 4 ? "睡眠呼吸暂停筛查"
                 : which == 5 ? "血氧监测" : "脉搏波与心律失常能力清单")
-                + (sent ? " · 已下发手环" : " ﾷ 手环未连接，将在下次连接时重发"));
-        return sent;
-    }
-        SyncLog.append(app, "health", "用户" + (enabled ? "开启" : "关闭") + "了"
-                + (which == 0 ? "自动压力检测" : which == 1 ? "连续心率/TruSleep"
-                : which == 3 ? "脉搏波心律失常分析"
-                : which == 4 ? "睡眠呼吸暂停筛查"
-                : which == 5 ? "血氧全天监测" : "脉搏波与心律失常能力清单")
-                + (sent ? " · 已下发手环" : " · 手环未连接，将在下次连接时重发"));
+                + (sent ? " ﾷ 已下发手环" : " · 手环未连接，将在下次连接时重发"));
         return sent;
     }
 
