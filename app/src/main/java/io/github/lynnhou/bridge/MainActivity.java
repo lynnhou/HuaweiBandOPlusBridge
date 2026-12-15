@@ -1816,16 +1816,19 @@ private void applyHealth(int which, boolean enabled) {
                 getString(R.string.diag_root), rootDesc, chipText(rootState)));
 
         // Multi-day forecast cache, fetched independently of OPPO Health's weather cloud.
+        // The band shows weather from EITHER source: the independent Open-Meteo cache
+        // or OPPO Health's own fresh snapshot — the diagnostic must not claim "pending"
+        // when the snapshot alone already feeds the band.
         long forecastAt = OpenMeteoWeather.updatedAt(this);
-        boolean forecastReady = forecastAt > 0;
-        String forecastDesc = getString(forecastReady
+        boolean weatherReady = forecastAt > 0 || HuaweiWeatherSource.snapshotFresh(this);
+        String forecastDesc = getString(weatherReady
                 ? R.string.diag_forecast_ok : R.string.diag_forecast_pending);
         String forecastInfo = BridgePrefs.forecastInfo(this);
         if (!forecastInfo.isEmpty()) forecastDesc += " · "
                 + getString(R.string.diag_forecast_detail, forecastInfo);
-        rows.add(new DiagRow(forecastReady ? STATE_OK : STATE_WARN, R.drawable.ic_cloud,
+        rows.add(new DiagRow(weatherReady ? STATE_OK : STATE_WARN, R.drawable.ic_cloud,
                 getString(R.string.diag_forecast), forecastDesc,
-                forecastReady ? getString(R.string.diag_weather_ok) : chipText(STATE_WARN)));
+                weatherReady ? getString(R.string.diag_weather_ok) : chipText(STATE_WARN)));
 
         // Alarm mirroring: phone clock's next alarm and the band list we last wrote.
         String next = BridgePrefs.nextAlarm(this);
@@ -1868,34 +1871,13 @@ private void applyHealth(int which, boolean enabled) {
         rows.add(new DiagRow(arhyState, R.drawable.ic_pulse,
                 getString(R.string.health_arrhythmia), arhyDesc, chipText(arhyState)));
 
-        // Sleep-apnea RDI: readout of the band's own self-test (TruSleep file). OPPO Health's
-        // apnea module only feeds on its own watch data — we cannot bridge it — so this is
-        // informational only, no switch (1.3.5 decision).
-        int apneaState;
-        String apneaDesc;
-        if (live == null || !live.isReady()) {
-            apneaState = STATE_OFF;
-            apneaDesc = getString(R.string.diag_apnea_hw_unknown);
-        } else if (!live.bandSupportsSleepApnea()) {
-            apneaState = STATE_OFF;
-            apneaDesc = getString(R.string.diag_apnea_hw_no);
-        } else {
-            int rdi = BridgePrefs.sleepApneaRdi(this);
-            if (rdi >= 0) {
-                apneaState = STATE_OK;
-                String level = rdi >= 15 ? getString(R.string.diag_apnea_rdi_high)
-                        : rdi >= 5 ? getString(R.string.diag_apnea_rdi_mid)
-                        : getString(R.string.diag_apnea_rdi_low);
-                apneaDesc = getString(R.string.diag_apnea_rdi, rdi, level,
-                        BridgePrefs.sleepApneaSnore(this)) + " · "
-                        + getString(R.string.diag_apnea_oppo_note);
-            } else {
-                apneaState = STATE_OFF;
-                apneaDesc = getString(R.string.diag_apnea_none);
-            }
-        }
-        rows.add(new DiagRow(apneaState, R.drawable.ic_moon,
-                getString(R.string.band_apnea_rdi), apneaDesc, chipText(apneaState)));
+        // Sleep apnea: OPPO Health's apnea module only feeds on its own watch data —
+        // third-party band data cannot be bridged (1.3.5 decision), so the switch was
+        // removed. Stated plainly in the diagnostics instead of probing a removed feature.
+        rows.add(new DiagRow(STATE_OFF, R.drawable.ic_moon,
+                getString(R.string.band_apnea_rdi),
+                getString(R.string.diag_apnea_not_supported),
+                chipText(STATE_OFF)));
 
         // Find-phone and band battery are independent of notification access.
         rows.add(new DiagRow(STATE_OK, R.drawable.ic_bell,
