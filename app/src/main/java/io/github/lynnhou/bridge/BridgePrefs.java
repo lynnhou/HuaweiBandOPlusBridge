@@ -207,15 +207,14 @@ public final class BridgePrefs {
     }
 
     /**
-     * 血氧全天连续监测（FitnessData 0x24，协议只有开/关布尔，没有频率字段）。
-     * 默认关闭 = 华为运动健康同款默认：仅睡眠（TruSleep 摘要含血氧）与手动测量时记录，
-     * 省电且避免低温烫伤。每次连接按用户设置重发。
+     * 血氧监测模式：0 = 关闭（默认），1 = 睡眠自动监测，2 = 全天连续监测。
+     * 睡眠血氧由 TruSleep 采集、软件端写入 OPPO；全天连续另发 FitnessData 0x24。
      */
-    public static void setSpo2AllDay(Context context, boolean enabled) {
-        prefs(context).edit().putBoolean("spo2AllDay", enabled).apply();
+    public static void setSpo2Mode(Context context, int mode) {
+        prefs(context).edit().putInt("spo2Mode", mode).apply();
     }
-    public static boolean spo2AllDay(Context context) {
-        return prefs(context).getBoolean("spo2AllDay", false);
+    public static int spo2Mode(Context context) {
+        return prefs(context).getInt("spo2Mode", 0);
     }
 
     public static void setHealthFeatures(Context context, boolean enabled) {
