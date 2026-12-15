@@ -114,7 +114,7 @@ final class OHealthStepWriter {
         int chart = 0;
         for (BandHistoryParser.StepDay day : days) {
             try {
-                chart += writeChart(api, account, device, category, day, records, written);
+                chart += writeChart(api, account, device, category, day, records, written, context, queued);
             } catch (Exception failure) {
                 XposedBridge.log("OplusBandBridge OHEALTH_STEP_CHART_FAIL date=" + day.date + " " + failure);
             }
@@ -272,10 +272,14 @@ final class OHealthStepWriter {
      * higher, so each pass sends the full minute value, never the growth since the last pass.
      */
     private int writeChart(Object api, String account, String device, String category,
-            BandHistoryParser.StepDay day, List<HealthRecord> records, SharedPreferences written)
-            throws Exception {
+            BandHistoryParser.StepDay day, List<HealthRecord> records, SharedPreferences written,
+            Context context, String queued) throws Exception {
         if (!prepareDetail()) return 0;
-        MinuteBar[] minutes = MinuteBar.day(records, day.startMs, day.timezone);
+        // OPPO's exercise duration sums the workout column: only minutes inside the band's
+        // real workout windows count as exercise time. Idle minutes with stray steps must
+        // not inflate it (a desk day showed 59 "workout" minutes from walking to the printer).
+        List<long[]> workoutWindows = workoutWindows(context, account, queued, day);
+        MinuteBar[] minutes = MinuteBar.day(records, day.startMs, day.timezone, workoutWindows);
         // v3 and earlier deleted the day after writing it, so every saved minute key is stale.
         String version = device + ":" + day.date + ":" + CHART_VERSION;
         boolean resend = !"1".equals(written.getString(version, ""));
@@ -353,8 +357,9 @@ final class OHealthStepWriter {
         detailSteps.invoke(row, steps);
         detailCalories.invoke(row, calories);
         detailDistance.invoke(row, distance);
-        // The half-hour exercise chart is the sum of this flag. Xiaomi does not send
-        // minuteExercise, so a minute that has steps is the minute the chart can draw.
+        // The half-hour exercise chart is the sum of this flag. Only minutes inside the
+        // band's real workout windows count as exercise time — stray steps at the desk
+        // must not inflate the exercise duration.
         detailWorkout.invoke(row, workout);
         // A watch remaps walk (1) to -1, which keeps those minutes out of the phone walk bucket.
         detailMode.invoke(row, minuteSportMode(DEVICE_WATCH.equals(category)));
@@ -362,6 +367,34 @@ final class OHealthStepWriter {
         detailType.invoke(row, category);
         if (day.timezone != null) detailZone.invoke(row, day.timezone);
         return row;
+    }
+
+    /** Real workout windows (start/end ms) of the band's own workout summaries for one local day. */
+    private static List<long[]> workoutWindows(Context context, String account, String device,
+            BandHistoryParser.StepDay day) {
+        List<long[]> windows = new ArrayList<>();
+        try {
+            String after = null;
+            for (;;) {
+                Uri uri = after == null ? HealthQueueProvider.RECORDS_URI
+                        : HealthQueueProvider.RECORDS_URI.buildUpon().appendQueryParameter("after", after).build();
+                int count = 0;
+                try (Cursor rows = context.getContentResolver().query(uri, new String[] {"recordId", "revision", "record"},
+                        "account=? AND deviceId=? AND kind=? AND startMs<? AND endMs>?",
+                        new String[] {account, device, "sport_session",
+                                Long.toString(day.startMs + 86_400_000L), "0"}, null)) {
+                    if (rows == null) break;
+                    while (rows.moveToNext()) {
+                        HealthRecord record = HealthRecord.fromJson(new JSONObject(rows.getString(2)));
+                        windows.add(new long[] {record.startMs, record.endMs});
+                        after = rows.getString(0);
+                        count++;
+                    }
+                }
+                if (count < 200) break;
+            }
+        } catch (Throwable ignored) { }
+        return windows;
     }
 
     /** {@code DeviceCategory} string for a Xiaomi model. Unknown models stay a band. */
@@ -573,7 +606,8 @@ final class OHealthStepWriter {
         return false;
     }
 
-    /** One local day of minute bars. A minute with steps is one workout minute on the chart. */
+    /** One local day of minute bars. Only minutes inside the band's real workout windows are
+     * workout minutes on the exercise chart; step minutes outside them stay step data. */
     static final class MinuteBar {
         final int steps;
         final int calories;
@@ -587,11 +621,20 @@ final class OHealthStepWriter {
             this.workout = workout;
         }
 
-        static MinuteBar[] day(List<HealthRecord> records, long dayStart, String timezone) {
+        /**
+         * One local day of minute bars. The OPPO exercise chart sums the {@code workout} column,
+         * so a minute counts as workout time ONLY when it falls inside one of the band's real
+         * workout windows ({@code workoutWindows}) — not merely because it has steps. Idle minutes
+         * with a few steps (walking to the printer) must not inflate the exercise duration; the
+         * step / calorie charts still read the raw step minutes.
+         */
+        static MinuteBar[] day(List<HealthRecord> records, long dayStart, String timezone,
+                List<long[]> workoutWindows) {
             int[] steps = new int[MINUTES_PER_DAY];
             int[] calories = new int[MINUTES_PER_DAY];
             int[] distance = new int[MINUTES_PER_DAY];
             boolean[] seen = new boolean[MINUTES_PER_DAY];
+            boolean[] inWorkout = new boolean[MINUTES_PER_DAY];
             long dayEnd = dayStart + 86_400_000L;
             if (records != null) {
                 for (HealthRecord record : records) {
@@ -606,11 +649,26 @@ final class OHealthStepWriter {
                     seen[minute] = true;
                 }
             }
+            if (workoutWindows != null) {
+                for (long[] window : workoutWindows) {
+                    if (window == null || window.length < 2) continue;
+                    long from = Math.max(dayStart, window[0]);
+                    long to = Math.min(dayEnd - 1, window[1]);
+                    for (long at = from; at <= to; at += MINUTE_MS) {
+                        int minute = (int) ((at - dayStart) / MINUTE_MS);
+                        if (minute >= 0 && minute < MINUTES_PER_DAY) inWorkout[minute] = true;
+                    }
+                }
+            }
             MinuteBar[] bars = new MinuteBar[MINUTES_PER_DAY];
             for (int minute = 0; minute < MINUTES_PER_DAY; minute++) {
-                if (!seen[minute] || (steps[minute] <= 0 && calories[minute] <= 0 && distance[minute] <= 0)) continue;
-                bars[minute] = new MinuteBar(steps[minute], calories[minute], distance[minute],
-                        steps[minute] > 0 ? 1 : 0);
+                if (inWorkout[minute]) {
+                    // Inside a real workout window: a workout minute even when the band paused
+                    // (steps 0) — the exercise duration is the workout's real span.
+                    bars[minute] = new MinuteBar(steps[minute], calories[minute], distance[minute], 1);
+                } else if (seen[minute] && (steps[minute] > 0 || calories[minute] > 0 || distance[minute] > 0)) {
+                    bars[minute] = new MinuteBar(steps[minute], calories[minute], distance[minute], 0);
+                }
             }
             return bars;
         }
