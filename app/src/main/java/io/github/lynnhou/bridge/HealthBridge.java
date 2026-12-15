@@ -217,11 +217,22 @@ public final class HealthBridge {
             stats.nights = nights.length();
             ZoneId zone = ZoneId.systemDefault();
             String zoneId = zone.getId();
+            // 血氧模式：0 关闭（不写睡眠血氧）；1 睡眠自动监测；2 全天连续（睡眠血氧照写）
+            int spo2Mode = BridgePrefs.spo2Mode(context);
             for (int i = 0; i < nights.length(); i++) {
                 JSONObject night = nights.getJSONObject(i);
                 long fall = night.optLong("fall");
                 long wake = night.optLong("wake");
                 if (fall <= 0 || wake <= fall) continue;
+                // 睡眠血氧：TruSleep 摘要的血氧均值，夜间窗口一条 "spo2" 记录，
+                // OHealthSleepWriter 会汇总写入 OPPO 睡眠索引（mode 1/2 时）
+                if (spo2Mode != 0) {
+                    int avgSpo = night.optInt("avgSpo", -1);
+                    if (avgSpo >= 60 && avgSpo <= 100) {
+                        enqueue(store, deviceId, "spo2", fall, wake,
+                                avgSpo, "sleep", zoneId, true, null, stats);
+                    }
+                }
                 JSONArray runs = night.optJSONArray("runs");
                 if (runs == null) continue;
                 for (int r = 0; r < runs.length(); r++) {
