@@ -358,25 +358,26 @@ public final class BandSession {
     }
 
     /** Send the three FitnessData sensor switches Huawei Health re-applies on every connect.
-     * SpO2 (0x24) is sent whenever the SpO2 mode is on (1 sleep / 2 all-day): the band only
-     * records TruSleep's night SpO2 while its SpO2 sensor is on. Minute-level daytime SpO2
-     * is only written to OPPO in mode 2. */
+     * SpO2 (0x24) on connect only in all-day mode (2); sleep mode (1) is scheduled by
+     * {@link #applySpo2Schedule()} around the learned sleep window so the band measures
+     * SpO2 only while actually sleeping — never all day for night-only data. */
     public boolean enableHealthSensors(boolean enabled) {
         RequestRunner r = runner;
         if (phase != PHASE_READY || r == null) return false;
         try {
             HuaweiPacket.ParamsProvider pp = r.params();
             r.sendOnly(new FitnessData.EnableAutomaticHeartrate.Request(pp, enabled));
-            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled && spo2Mode != 0));
+            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled && spo2Mode == 2));
             r.sendOnly(new FitnessData.TruSleep.Request(pp, enabled));
             Probe.post("hwhealth", "sensors | autoHR/truSleep "
                     + (enabled ? "on" : "off") + " autoSpO2 "
-                    + (enabled && spo2Mode != 0 ? "on" : "off"));
+                    + (enabled && spo2Mode == 2 ? "on" : "off"));
             return true;
         } catch (Throwable t) {
             Probe.post("hwhealth", "sensor fail | " + t.getClass().getSimpleName());
             return false;
         }
+    }
     }
 
     /**
@@ -386,9 +387,42 @@ public final class BandSession {
      */
     private volatile int spo2Mode = 0;
 
+    /** Learned sleep window (absolute ms): SpO2 sensor on from fall-30min to wake+30min. */
+    private volatile long spo2WinStart, spo2WinEnd;
+    /** Local mirror of the band's 0x24 state so the scheduler only sends transitions. */
+    private volatile boolean spo2SensorOn;
+
     /** Update the session's SpO2 mode; re-applied on every connect. */
     public void setSpo2Mode(int mode) { spo2Mode = mode; }
     public int spo2Mode() { return spo2Mode; }
+
+    /** Tonight's learned sleep window (ms). Outside it the band must not measure SpO2. */
+    public void setSpo2Window(long startMs, long endMs) {
+        spo2WinStart = startMs; spo2WinEnd = endMs;
+    }
+
+    /**
+     * Mode-1 SpO2 scheduling: turn the band's 0x24 on only inside the learned sleep
+     * window (fall-30min → wake+30min), off outside it. The band then measures SpO2
+     * only while actually sleeping — no all-day battery drain for night-only data.
+     * Mode 2 keeps 0x24 on all day. Runs every sync loop (~30 s granularity).
+     */
+    private void applySpo2Schedule() {
+        if (phase != PHASE_READY || runner == null) return;
+        if (spo2Mode == 2) {
+            if (!spo2SensorOn) { if (sendSpo2Switch(true)) spo2SensorOn = true; }
+            return;
+        }
+        if (spo2Mode != 1) return;
+        long now = System.currentTimeMillis();
+        boolean inWindow = spo2WinStart > 0 && spo2WinEnd > spo2WinStart
+                && now >= spo2WinStart && now <= spo2WinEnd;
+        if (inWindow && !spo2SensorOn) {
+            if (sendSpo2Switch(true)) { spo2SensorOn = true; Probe.post("hwhealth", "spo2 schedule | on for sleep window"); }
+        } else if (!inWindow && spo2SensorOn) {
+            if (sendSpo2Switch(false)) { spo2SensorOn = false; Probe.post("hwhealth", "spo2 schedule | off outside sleep window"); }
+        }
+    }
 
     /** Send only the 0x24 SpO2 switch; false when not connected (retried on next connect). */
     public boolean sendSpo2Switch(boolean on) {
@@ -1053,6 +1087,9 @@ public final class BandSession {
                 workoutSummaries = workouts;
                 lastWorkoutAt = System.currentTimeMillis();
             }
+
+            /* ②c 血氧按时段调度（模式 1）：只在学到的睡眠窗口内开 0x24，白天关 */
+            applySpo2Schedule();
 
             /* ③ feature list (the band keeps asking featureManager for it).
                enableHealthFeatures() force-resets featTries, so an explicit user action
