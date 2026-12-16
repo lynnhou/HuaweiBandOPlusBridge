@@ -80,7 +80,10 @@ public final class BandNotificationListener extends NotificationListenerService 
         return current != null && current.listenerConnected;
     }
 
-    /** The manifest disables the service so the system hides it until native mode. */
+    /** The manifest disables the service so the system hides it until native mode.
+     * Rebind only when access is actually granted and the rebind budget remains —
+     * otherwise every service restart (e.g. the morning watchdog wake-up after an
+     * overnight kill) re-sheets ColorOS's notification-access settings screen. */
     public static void ensureEnabled(Context context) {
         PackageManager packages = context.getPackageManager();
         ComponentName component = new ComponentName(context, BandNotificationListener.class);
@@ -88,9 +91,11 @@ public final class BandNotificationListener extends NotificationListenerService 
             packages.setComponentEnabledSetting(component, PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                     PackageManager.DONT_KILL_APP);
         }
-        if (!listenerConnected()) {
-            try { requestRebind(component); } catch (RuntimeException ignored) { }
-        }
+        if (listenerConnected()) return;
+        if (!accessGranted(context)) return;          // nothing to rebind without access
+        if (rebindTries >= REBIND_MAX) return;        // budget spent: stop nagging
+        rebindTries++;
+        try { requestRebind(component); } catch (RuntimeException ignored) { }
     }
 
     public static void connectionChanged() {
