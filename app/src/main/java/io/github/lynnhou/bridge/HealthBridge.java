@@ -84,6 +84,8 @@ public final class HealthBridge {
 
             if (t != null && hr != null && spo != null && steps != null && rhr != null) {
                 String zone = ZoneId.systemDefault().getId();
+                // Daytime minute SpO2 only in all-day mode (2); sleep mode (1) writes night SpO2 only.
+                boolean allDaySpo2 = BridgePrefs.spo2Mode(context) == 2;
                 long[] daySteps = new long[4];
                 long[] dayStart = new long[4];
                 for (int i = 0; i < t.length(); i++) {
@@ -104,7 +106,7 @@ public final class HealthBridge {
                                 heart, "continuous", zone, false, null, stats);
                     }
                     int oxygen = spo.optInt(i);
-                    if (oxygen >= 60 && oxygen <= 100) {
+                    if (allDaySpo2 && oxygen >= 60 && oxygen <= 100) {
                         enqueue(store, deviceId, "spo2", start, start + MINUTE_MS,
                                 oxygen, "continuous", zone, false, null, stats);
                     }
@@ -228,6 +230,7 @@ public final class HealthBridge {
                 // OHealthSleepWriter 会汇总写入 OPPO 睡眠索引（mode 1/2 时）
                 if (spo2Mode != 0) {
                     int avgSpo = night.optInt("avgSpo", -1);
+                    Log.i(TAG, "睡眠血氧 mode=" + spo2Mode + " avgSpo=" + avgSpo + " fall=" + fall + " wake=" + wake);
                     if (avgSpo >= 60 && avgSpo <= 100) {
                         enqueue(store, deviceId, "spo2", fall, wake,
                                 avgSpo, "sleep", zoneId, true, null, stats);
