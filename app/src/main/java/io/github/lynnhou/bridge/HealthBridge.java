@@ -270,6 +270,24 @@ public final class HealthBridge {
                             night.optInt("snore", -1), wake);
                 }
             }
+            // 学到的睡眠窗口（模式 1 血氧按时段开关用）：最近一晚入睡-30min → 醒来+30min；
+            // 没有历史时用默认窗（今晚 22:30 → 明早 07:30），一晚之后自动贴合真实作息。
+            try {
+                long fallSec = session.truSleep().lastFallSec();
+                long wakeSec = session.truSleep().lastWakeSec();
+                long winStart, winEnd;
+                if (fallSec > 0 && wakeSec > fallSec) {
+                    winStart = (fallSec - 1800L) * 1000L;
+                    winEnd = (wakeSec + 1800L) * 1000L;
+                } else {
+                    java.time.ZonedDateTime now = java.time.ZonedDateTime.now(ZoneId.systemDefault());
+                    winStart = java.time.ZonedDateTime.of(now.toLocalDate(), java.time.LocalTime.of(22, 30),
+                            ZoneId.systemDefault()).toInstant().toEpochMilli();
+                    winEnd = java.time.ZonedDateTime.of(now.toLocalDate().plusDays(1), java.time.LocalTime.of(7, 30),
+                            ZoneId.systemDefault()).toInstant().toEpochMilli();
+                }
+                BridgePrefs.setSpo2Window(context, winStart, winEnd);
+            } catch (Throwable ignored) { }
             try { SleepAutomation.onNights(context, nights); } catch (Throwable ignored) { }
         } catch (Throwable failure) {
             Log.w(TAG, "sleep sync failed", failure);
