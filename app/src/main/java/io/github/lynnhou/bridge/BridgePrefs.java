@@ -217,6 +217,22 @@ public final class BridgePrefs {
         return prefs(context).getInt("spo2Mode", 0);
     }
 
+    /**
+     * 学到的睡眠窗口（毫秒绝对时间，用于模式 1 的血氧按时段开关）：
+     * 睡前 30 分钟开血氧、醒来 30 分钟后关——白天不测、不耗电。
+     * 由 HealthBridge.syncSleep 每轮用最近一晚的入睡/醒来时间更新；
+     * 没有历史时用默认窗（22:30–07:30）。
+     */
+    public static void setSpo2Window(Context context, long startMs, long endMs) {
+        prefs(context).edit().putLong("spo2WinStart", startMs).putLong("spo2WinEnd", endMs).apply();
+    }
+    public static long spo2WinStart(Context context) {
+        return prefs(context).getLong("spo2WinStart", 0);
+    }
+    public static long spo2WinEnd(Context context) {
+        return prefs(context).getLong("spo2WinEnd", 0);
+    }
+
     public static void setHealthFeatures(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("healthFeatures", enabled).apply();
     }
