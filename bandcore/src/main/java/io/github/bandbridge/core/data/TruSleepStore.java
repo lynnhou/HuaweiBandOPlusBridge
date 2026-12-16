@@ -44,6 +44,14 @@ public final class TruSleepStore {
         return m;
     }
 
+    /** 最后一晚入睡的时间（秒）；没有就 0 */
+    public synchronized long lastFallSec() {
+        load();
+        long m = 0;
+        for (JSONObject o : map.values()) m = Math.max(m, o.optLong("fall") / 1000L);
+        return m;
+    }
+
     public synchronized int merge(List<JSONObject> nights) {
         load();
         int added = 0;
