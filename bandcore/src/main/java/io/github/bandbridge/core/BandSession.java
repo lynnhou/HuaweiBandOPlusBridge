@@ -358,19 +358,20 @@ public final class BandSession {
     }
 
     /** Send the three FitnessData sensor switches Huawei Health re-applies on every connect.
-     * SpO2 follows its own mode ({@link #spo2Mode}): 0x24 only in all-day mode (2);
-     * sleep SpO2 comes from TruSleep and is written to OPPO by the app. */
+     * SpO2 (0x24) is sent whenever the SpO2 mode is on (1 sleep / 2 all-day): the band only
+     * records TruSleep's night SpO2 while its SpO2 sensor is on. Minute-level daytime SpO2
+     * is only written to OPPO in mode 2. */
     public boolean enableHealthSensors(boolean enabled) {
         RequestRunner r = runner;
         if (phase != PHASE_READY || r == null) return false;
         try {
             HuaweiPacket.ParamsProvider pp = r.params();
             r.sendOnly(new FitnessData.EnableAutomaticHeartrate.Request(pp, enabled));
-            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled && spo2Mode == 2));
+            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled && spo2Mode != 0));
             r.sendOnly(new FitnessData.TruSleep.Request(pp, enabled));
             Probe.post("hwhealth", "sensors | autoHR/truSleep "
                     + (enabled ? "on" : "off") + " autoSpO2 "
-                    + (enabled && spo2Mode == 2 ? "on" : "off"));
+                    + (enabled && spo2Mode != 0 ? "on" : "off"));
             return true;
         } catch (Throwable t) {
             Probe.post("hwhealth", "sensor fail | " + t.getClass().getSimpleName());
@@ -379,8 +380,9 @@ public final class BandSession {
     }
 
     /**
-     * 血氧监测模式：0 = 关闭，1 = 睡眠自动监测，2 = 全天连续监测（发 0x24）。
-     * 睡眠血氧由 TruSleep 采集，app 侧写入 OPPO 睡眠索引。
+     * 血氧监测模式：0 = 关闭，1 = 睡眠自动监测，2 = 全天连续监测。
+     * 两种模式都发 0x24（手环 TruSleep 的夜间血氧需要血氧传感器开着）；
+     * 区别在 app 侧：模式 1 只把夜间血氧写入 OPPO，模式 2 连白天分钟级血氧一起写。
      */
     private volatile int spo2Mode = 0;
 
