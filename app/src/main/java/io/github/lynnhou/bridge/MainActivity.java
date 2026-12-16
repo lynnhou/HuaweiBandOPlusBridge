@@ -146,6 +146,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView metricNights;
     private TextView metricPending;
     private TextView metricLast;
+    private boolean diagLogged;   // one-shot startup switch-state diagnostic
     private TextView alarmStatus;
     private TextView rootStatus;
     private TextView startButton;
@@ -1602,6 +1603,18 @@ private void applyHealth(int which, boolean enabled) {
     private void refresh() {
         boolean running = BandSyncService.isRunning();
         String error = BridgePrefs.error(this);
+        // One-shot startup diagnostic: if the morning "switches auto-off" report happens
+        // again, this line shows whether the persisted switches survived (ColorOS
+        // clearing app data would reset them) or only the live access state flipped.
+        if (!diagLogged) {
+            diagLogged = true;
+            SyncLog.append(this, "diag", "启动开关状态 · 压力=" + BridgePrefs.stressSwitch(this)
+                    + " 传感器=" + BridgePrefs.healthSensors(this)
+                    + " 血氧模式=" + BridgePrefs.spo2Mode(this)
+                    + " 心律失常=" + BridgePrefs.arrhythmiaSwitch(this)
+                    + " 通知使用权=" + notificationAccessEnabled()
+                    + " 免打扰=" + dndAccessGranted());
+        }
         // Clear loading state on button
         startButton.setTag(null);
         startButton.setEnabled(true);
