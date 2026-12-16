@@ -280,10 +280,10 @@ public final class HealthBridge {
                     winStart = (fallSec - 1800L) * 1000L;
                     winEnd = (wakeSec + 1800L) * 1000L;
                 } else {
-                    java.time.ZonedDateTime now = java.time.ZonedDateTime.now(ZoneId.systemDefault());
-                    winStart = java.time.ZonedDateTime.of(now.toLocalDate(), java.time.LocalTime.of(22, 30),
+                    java.time.ZonedDateTime nowDt = java.time.ZonedDateTime.now(ZoneId.systemDefault());
+                    winStart = java.time.ZonedDateTime.of(nowDt.toLocalDate(), java.time.LocalTime.of(22, 30),
                             ZoneId.systemDefault()).toInstant().toEpochMilli();
-                    winEnd = java.time.ZonedDateTime.of(now.toLocalDate().plusDays(1), java.time.LocalTime.of(7, 30),
+                    winEnd = java.time.ZonedDateTime.of(nowDt.toLocalDate().plusDays(1), java.time.LocalTime.of(7, 30),
                             ZoneId.systemDefault()).toInstant().toEpochMilli();
                 }
                 // The learned window is LAST night's. If it has already passed (morning sync),
