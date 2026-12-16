@@ -449,6 +449,8 @@ public final class BandSyncService extends Service {
                                 s.nowPlayingChanged();
                                 // 血氧模式（0 关闭 / 1 睡眠 / 2 全天连续）：每次连接按设置下发
                                 s.setSpo2Mode(BridgePrefs.spo2Mode(BandSyncService.this));
+                                s.setSpo2Window(BridgePrefs.spo2WinStart(BandSyncService.this),
+                                        BridgePrefs.spo2WinEnd(BandSyncService.this));
                                 s.sendSpo2Switch(BridgePrefs.spo2Mode(BandSyncService.this) == 2);
                                 // Huawei Health re-enables the health sensors and re-uploads the
                                 // feature list on every connect; a reset band otherwise keeps
@@ -581,8 +583,10 @@ public final class BandSyncService extends Service {
                     });
                 }
             });
-            // SpO2 mode must be known before the worker's DeviceInit runs (it sends 0x24 in mode 2).
+            // SpO2 mode + learned sleep window must be known before the worker's DeviceInit runs
+            // (mode 2 sends 0x24 there; mode 1 is scheduled around the sleep window).
             session.setSpo2Mode(BridgePrefs.spo2Mode(this));
+            session.setSpo2Window(BridgePrefs.spo2WinStart(this), BridgePrefs.spo2WinEnd(this));
             session.start();
             notifyStatus("正在搜索手环");
         } catch (Throwable failure) {
