@@ -142,15 +142,15 @@ public final class DeviceInit {
      * 都先查手环命令表（④）里有没有，有才发。
      * ⚠️ 自动压力（0x20/0x09）GB 要先有一次「压力测试」的结果（分数 + 特征）才能打开 —— 这里不发，见 LATEST。
      *
-     * <p>血氧（0x24）只在「全天连续监测」模式（{@link #spo2Mode} == 2）下发：全天连续耗电且
-     * 可能低温烫伤；睡眠血氧由 TruSleep 采集，app 侧写入 OPPO。0x24 协议里也没有频率字段。</p>
+     * <p>血氧（0x24）在血氧模式开启时（{@link #spo2Mode} != 0）下发：手环 TruSleep 的
+     * 夜间血氧需要血氧传感器开着；模式 1 只把夜间血氧写入 OPPO，模式 2 连白天分钟级一起写。</p>
      */
     public int spo2Mode = 0;
 
     private void enableMonitoring(HuaweiPacket.ParamsProvider pp) throws InterruptedException {
         final long t = 3000L;
         if (supports(0x07, 0x17)) soft(new FitnessData.EnableAutomaticHeartrate.Request(pp, true), t, "autoHR on");
-        if (supports(0x07, 0x24) && spo2Mode == 2)
+        if (supports(0x07, 0x24) && spo2Mode != 0)
             soft(new FitnessData.EnableAutomaticSpo.Request(pp, true), t, "autoSpO2 on");
         if (supports(0x07, 0x16)) soft(new FitnessData.TruSleep.Request(pp, true), t, "truSleep on");
         if (supports(0x01, 0x09)) soft(new DeviceConfig.ActivateOnLiftRequest(pp, true), t, "liftWake on");
