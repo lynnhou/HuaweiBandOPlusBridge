@@ -33,9 +33,11 @@ import java.util.Set;
  */
 public final class BandNotificationListener extends NotificationListenerService {
     public static final String SETTINGS = "notification-settings";
+    private static final int REBIND_MAX = 5;          // stop the access-screen nag after a few tries
     private static volatile BandNotificationListener instance;
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean listenerConnected;
+    private static volatile int rebindTries;   // capped so ColorOS stops re-sheeting the access screen
     private NotificationRelay relay;
     private SharedPreferences settings;
     private long appliedSession;
@@ -110,6 +112,7 @@ public final class BandNotificationListener extends NotificationListenerService 
 
     @Override public void onListenerConnected() {
         listenerConnected = true;
+        rebindTries = 0;              // granted again: the rebind budget resets
         wakeLive();
         resetSession();
         PhoneMusic.attach(this, main);
@@ -122,13 +125,18 @@ public final class BandNotificationListener extends NotificationListenerService 
         relay.disconnected();
         BandLiveService.cancelNotifications(this);
         // The listener usually dies with the service. Skipping the rebind here meant nothing ever
-        // asked for either one back.
+        // asked for either one back. But an endless rebind loop makes ColorOS re-show the
+        // notification-access settings screen over and over ("总是弹出通知使用权") — cap the
+        // attempts so a granted-but-flaky listener stops nagging after a few tries.
         main.postDelayed(() -> {
             if (listenerConnected || !accessGranted(this)) return;
-            try {
-                requestRebind(new ComponentName(this, BandNotificationListener.class));
-                SessionLog.line(this, "NOTIFY_LISTENER rebind");
-            } catch (RuntimeException ignored) { }
+            if (rebindTries < REBIND_MAX) {
+                rebindTries++;
+                try {
+                    requestRebind(new ComponentName(this, BandNotificationListener.class));
+                    SessionLog.line(this, "NOTIFY_LISTENER rebind #" + rebindTries);
+                } catch (RuntimeException ignored) { }
+            }
             if (!BandLiveService.isRunning()) forceStart();
         }, 1_000);
     }
