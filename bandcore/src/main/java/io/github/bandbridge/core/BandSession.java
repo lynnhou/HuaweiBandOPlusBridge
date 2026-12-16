@@ -378,12 +378,11 @@ public final class BandSession {
             return false;
         }
     }
-    }
 
     /**
-     * 血氧监测模式：0 = 关闭，1 = 睡眠自动监测，2 = 全天连续监测。
-     * 两种模式都发 0x24（手环 TruSleep 的夜间血氧需要血氧传感器开着）；
-     * 区别在 app 侧：模式 1 只把夜间血氧写入 OPPO，模式 2 连白天分钟级血氧一起写。
+     * 血氧监测模式：0 = 关闭，1 = 睡眠自动监测（只按学到的睡眠时段测），2 = 全天连续监测。
+     * 模式 1 由 applySpo2Schedule 在睡眠窗口内开关 0x24——白天不测、不耗电；
+     * 模式 2 全天开 0x24。
      */
     private volatile int spo2Mode = 0;
 
