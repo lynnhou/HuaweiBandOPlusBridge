@@ -286,6 +286,12 @@ public final class HealthBridge {
                     winEnd = java.time.ZonedDateTime.of(now.toLocalDate().plusDays(1), java.time.LocalTime.of(7, 30),
                             ZoneId.systemDefault()).toInstant().toEpochMilli();
                 }
+                // The learned window is LAST night's. If it has already passed (morning sync),
+                // project it forward by 24 h so it covers the COMING night, not a missed one.
+                if (winEnd < System.currentTimeMillis()) {
+                    winStart += 24L * 3600_000L;
+                    winEnd += 24L * 3600_000L;
+                }
                 BridgePrefs.setSpo2Window(context, winStart, winEnd);
             } catch (Throwable ignored) { }
             try { SleepAutomation.onNights(context, nights); } catch (Throwable ignored) { }
