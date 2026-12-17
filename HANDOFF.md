@@ -358,6 +358,7 @@ v1.3.1 参考值（**GitHub Release 线上版**）：大小 `11,314,210` 字节�
 | 1.3.0 | 12 | 设置页、暗色/亮色、8 种顶栏色、日志保留、二级页、GitHub 超链接、打赏、流水导航 |
 | 1.3.1 | 13 | 顶栏色块恒填满、纯应用内夜间模式、ColorOS 圆角弹窗、首页宽度对齐、打赏文案与微信直达尝试、日志页 NPE 修复 |
 | **1.3.2** | **14** | 设备空间卡片三层防消失（含按 deviceId 移除拦截 + 具体观察者 `onDeviceRemoved` 拦截 + `onDeviceAdd` 复活）；内置手环原图经 MyDevices FileProvider；**脉搏波心律失常激活 / 自动检测 / 提醒开关**（900300004/002/009）；**睡眠呼吸暂停筛查开关**（900300007/008）+ RDI / 打鼾频率同步 + OPPO 睡眠索引写入尝试；诊断页硬件能力位读数；Release 永久 latest 下载直链 |
+| **1.4.3** | **29** | **入睡免打扰逻辑修复**：SleepAutomation.onNights 此前每次同步发现新一晚就立即开免打扰——午睡醒来后才同步（14:05 发现 13:00–14:00 的午睡）就在醒来后 retroactively 开免打扰（「醒来反而开了免打扰」）。加门控：只在仍在睡眠窗口内（入睡→醒来+10min）才开，检测时已结束直接跳过；newestWake 改为取最新一晚自己的醒来时间（此前取所有晚最大值，配对错误） |
 | **1.4.2** | **28** | **睡眠血氧加固**：BandSyncService.spo2Window 未学到窗口时用固定夜间窗 21:00→08:00（第一晚就有效，修「窗口空→0x24 整晚不开」）；HealthBridge.enqueueNightMinuteSpo2 加分钟级夜间血氧第二数据源（入睡→醒来窗口内的分钟级 spo，TruSleep 摘要缺血氧时仍可写） |
 | **1.4.1** | **27** | **早晨设置页风暴修复**：BandNotificationListener.ensureEnabled 此前每次服务重启都无条件 rebind——夜里 ColorOS 杀应用、早晨看门狗拉起服务，每重启一次就弹一次通知使用权设置页。改为只在授权开着且 rebind 额度（REBIND_MAX=5）内 rebind；MainActivity 加启动诊断日志（时间线「启动开关状态」），定位「开关自动关闭」是颜色OS清数据还是显示问题 |
 | **1.4.0** | **26** | **睡眠血氧「随睡眠监测」**：模式 1 由软件端按时段调度手环 0x24（BandSession.applySpo2Schedule，每轮同步检查）——只在学到的睡眠窗口（入睡-30min → 醒来+30min）内开、窗外关，白天不测不耗电；窗口由 HealthBridge.syncSleep 用 TruSleep 数据学习（HealthBridge 新增 lastFallSec，TruSleepStore 新增 lastFallSec，BridgePrefs.spo2WinStart/End；无历史用默认 22:30–07:30，早晨同步投影到今晚）；通知使用权 rebind 加上限（BandNotificationListener REBIND_MAX=5，连上重置） |
