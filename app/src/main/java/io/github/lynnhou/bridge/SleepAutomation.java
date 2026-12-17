@@ -36,14 +36,22 @@ public final class SleepAutomation {
         for (int i = 0; i < nights.length(); i++) {
             JSONObject n = nights.optJSONObject(i);
             if (n == null) continue;
-            newest = Math.max(newest, n.optLong("fall"));
-            newestWake = Math.max(newestWake, n.optLong("wake"));
+            long fall = n.optLong("fall");
+            if (fall > newest) { newest = fall; newestWake = n.optLong("wake"); }   // pair fall/wake per night
         }
         SharedPreferences p = app.getSharedPreferences(PREF, 0);
         if (newest <= 0 || newest == p.getLong("lastNight", 0)) return;
         if (System.currentTimeMillis() - newest > 36L * 3_600_000L) return;
         p.edit().putLong("lastNight", newest).apply();
         if (newestWake > 0) p.edit().putLong("wakeAt", newestWake).apply();
+
+        // Gate: enable DND only while still inside the sleep window. A night first detected
+        // AFTER it ended (nap synced after waking, band reconnected in the morning) must
+        // not switch DND on retroactively — that was the "醒来反而开了免打扰" bug.
+        if (newestWake > 0 && System.currentTimeMillis() > newestWake + WAKE_BUFFER_MS) {
+            Log.i(TAG, "sleep linkage | night already ended (wake=" + newestWake + "), skip DND");
+            return;
+        }
 
         PhoneMediaBridge.pause();
         try {
