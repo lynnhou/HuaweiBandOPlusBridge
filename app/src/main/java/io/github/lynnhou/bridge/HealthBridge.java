@@ -128,6 +128,11 @@ public final class HealthBridge {
                 }
             }
             syncSleep(context, store, deviceId, session, stats);
+            // Minute-level night SpO2 (secondary source when the TruSleep summary lacks SpO2):
+            // minutes inside last night's fall→wake window, written as night spo2 records.
+            if (BridgePrefs.spo2Mode(context) != 0) {
+                enqueueNightMinuteSpo2(context, store, deviceId, session, samples, stats);
+            }
             syncStress(context, store, deviceId, session, stats);
             syncWorkouts(context, store, deviceId, session, session.workoutSummaries(), samples, stats);
 
@@ -298,6 +303,35 @@ public final class HealthBridge {
         } catch (Throwable failure) {
             Log.w(TAG, "sleep sync failed", failure);
             if (stats.firstError == null) stats.firstError = "睡眠：" + failure.getClass().getSimpleName();
+        }
+    }
+
+    /** Minute-level night SpO2 from the band's minute archive (fall→wake window of the last
+     *  night). Secondary source: works even when the TruSleep summary lacks SpO2, as long as
+     *  the band filled minute spo while 0x24 was on. */
+    private static void enqueueNightMinuteSpo2(Context context, HealthRecordStore store, String deviceId,
+            BandSession session, JSONObject samples, Stats stats) {
+        try {
+            long fallSec = session.truSleep().lastFallSec();
+            long wakeSec = session.truSleep().lastWakeSec();
+            if (fallSec <= 0 || wakeSec <= fallSec) return;
+            JSONArray t = samples.optJSONArray("t");
+            JSONArray spo = samples.optJSONArray("spo");
+            if (t == null || spo == null) return;
+            String zone = ZoneId.systemDefault().getId();
+            int kept = 0;
+            for (int i = 0; i < t.length(); i++) {
+                long sec = t.optLong(i);
+                if (sec < fallSec || sec >= wakeSec) continue;
+                int v = spo.optInt(i);
+                if (v < 60 || v > 100) continue;
+                long at = sec * 1000L;
+                if (enqueue(store, deviceId, "spo2", at, at + MINUTE_MS,
+                        v, "sleep", zone, true, null, stats)) kept++;
+            }
+            Log.i(TAG, "夜间分钟血氧 mode窗 " + fallSec + "→" + wakeSec + " 分钟=" + kept);
+        } catch (Throwable failure) {
+            Log.w(TAG, "minute SpO2 sync failed", failure);
         }
     }
 
