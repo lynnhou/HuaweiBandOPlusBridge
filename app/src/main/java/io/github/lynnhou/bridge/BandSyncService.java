@@ -200,6 +200,21 @@ public final class BandSyncService extends Service {
         return sent;
     }
 
+    /** Tonight's SpO2 window: the learned sleep window, or a fixed 21:00→08:00 nightly window
+     *  until the first TruSleep night has been learned (first-night coverage — otherwise the
+     *  scheduler never enables 0x24 and the first night produces nothing). */
+    private static long[] spo2Window(Context context) {
+        long start = BridgePrefs.spo2WinStart(context);
+        long end = BridgePrefs.spo2WinEnd(context);
+        if (start > 0 && end > start) return new long[] {start, end};
+        java.time.ZonedDateTime now = java.time.ZonedDateTime.now(java.time.ZoneId.systemDefault());
+        start = java.time.ZonedDateTime.of(now.toLocalDate(), java.time.LocalTime.of(21, 0),
+                java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        end = java.time.ZonedDateTime.of(now.toLocalDate().plusDays(1), java.time.LocalTime.of(8, 0),
+                java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        return new long[] {start, end};
+    }
+
     private void onMediaChanged() {
         BandSession s = session;
         if (s != null && s.isReady() && hintHandler != null) {
@@ -449,8 +464,8 @@ public final class BandSyncService extends Service {
                                 s.nowPlayingChanged();
                                 // 血氧模式（0 关闭 / 1 睡眠 / 2 全天连续）：每次连接按设置下发
                                 s.setSpo2Mode(BridgePrefs.spo2Mode(BandSyncService.this));
-                                s.setSpo2Window(BridgePrefs.spo2WinStart(BandSyncService.this),
-                                        BridgePrefs.spo2WinEnd(BandSyncService.this));
+                                long[] spo2Win = spo2Window(BandSyncService.this);
+                                s.setSpo2Window(spo2Win[0], spo2Win[1]);
                                 s.sendSpo2Switch(BridgePrefs.spo2Mode(BandSyncService.this) == 2);
                                 // Huawei Health re-enables the health sensors and re-uploads the
                                 // feature list on every connect; a reset band otherwise keeps
@@ -586,7 +601,8 @@ public final class BandSyncService extends Service {
             // SpO2 mode + learned sleep window must be known before the worker's DeviceInit runs
             // (mode 2 sends 0x24 there; mode 1 is scheduled around the sleep window).
             session.setSpo2Mode(BridgePrefs.spo2Mode(this));
-            session.setSpo2Window(BridgePrefs.spo2WinStart(this), BridgePrefs.spo2WinEnd(this));
+            long[] spo2Win = spo2Window(this);
+            session.setSpo2Window(spo2Win[0], spo2Win[1]);
             session.start();
             notifyStatus("正在搜索手环");
         } catch (Throwable failure) {
