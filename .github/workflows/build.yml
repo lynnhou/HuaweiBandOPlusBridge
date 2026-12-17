@@ -62,8 +62,8 @@ jobs:
           unzip -l "$APK" | grep -E 'assets/huawei_(band9|band10|band11|watch|watch_gt|watch_fit|watch_ultimate)\.png'
           unzip -l "$APK" | grep -E 'assets/donate_(wechat|alipay)\.png'
           # Version pin from build.gradle (checkout has reliably served this file).
-          grep -q 'versionCode 27' app/build.gradle
-          grep -q "versionName '1.4.1'" app/build.gradle
+          grep -q 'versionCode 28' app/build.gradle
+          grep -q "versionName '1.4.2'" app/build.gradle
           # Debug and release share this committed key: every build has the same
           # certificate, so updates install in place and never wipe band pairing.
           test -s app/o2o-debug.keystore
@@ -78,6 +78,6 @@ jobs:
       - name: Upload release APK
         uses: actions/upload-artifact@v4
         with:
-          name: o2o-1.4.1-release
+          name: o2o-1.4.2-release
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
