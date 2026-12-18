@@ -199,7 +199,10 @@
     <string name="metrics_open_log_hint">同步概况只显示计数 · 点此按时间线查看每条同步记录</string>
     <string name="logs_title">同步日志</string>
     <string name="logs_clear">清空</string>
-    <string name="logs_hint">左侧时间 · 右侧内容 · 每条记录对应一个时间轴节点。日志只保存在本机、最多 400 条、不上传；保留时长与同步成功后自动精简可在「设置」里调整，点左上角返回箭头或右滑回到上一页。</string>
+    <string name="logs_export">导出</string>
+    <string name="logs_export_empty">暂无日志可导出</string>
+    <string name="logs_export_failed">导出失败：无法写入日志文件</string>
+    <string name="logs_hint">左侧时间 · 右侧内容 · 每条记录对应一个时间轴节点。日志只保存在本机、最多 400 条、不上传；保留时长与同步成功后自动精简可在「设置」里调整。「导出」把全量日志存成文本文件并弹出分享，可发给开发者诊断。点左上角返回箭头或右滑回到上一页。</string>
     <string name="logs_empty">暂无日志。启动桥接后，连接状态、数据写入、天气与闹钟事件会逐条出现在这里。</string>
     <string name="logs_cleared">已清空本机同步日志</string>
     <string name="header_logs">同步日志</string>
