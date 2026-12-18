@@ -358,20 +358,22 @@ public final class BandSession {
     }
 
     /** Send the three FitnessData sensor switches Huawei Health re-applies on every connect.
-     * SpO2 (0x24) on connect only in all-day mode (2); sleep mode (1) is scheduled by
-     * {@link #applySpo2Schedule()} around the learned sleep window so the band measures
-     * SpO2 only while actually sleeping — never all day for night-only data. */
+     * SpO2 (0x24) on connect for BOTH mode 1 and 2 — the scheduler turns it off for mode 1
+     * when outside the sleep window. This way a reconnect during the sleep window (even if
+     * the app was killed and restarted mid-night) immediately enables SpO2. */
     public boolean enableHealthSensors(boolean enabled) {
         RequestRunner r = runner;
         if (phase != PHASE_READY || r == null) return false;
         try {
             HuaweiPacket.ParamsProvider pp = r.params();
             r.sendOnly(new FitnessData.EnableAutomaticHeartrate.Request(pp, enabled));
-            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, enabled && spo2Mode == 2));
+            boolean spo2On = enabled && spo2Mode != 0;
+            r.sendOnly(new FitnessData.EnableAutomaticSpo.Request(pp, spo2On));
+            if (spo2On) spo2SensorOn = true;   // scheduler knows it's on → can turn off outside window
             r.sendOnly(new FitnessData.TruSleep.Request(pp, enabled));
             Probe.post("hwhealth", "sensors | autoHR/truSleep "
                     + (enabled ? "on" : "off") + " autoSpO2 "
-                    + (enabled && spo2Mode == 2 ? "on" : "off"));
+                    + (enabled && spo2Mode != 0 ? "on" : "off"));
             return true;
         } catch (Throwable t) {
             Probe.post("hwhealth", "sensor fail | " + t.getClass().getSimpleName());
