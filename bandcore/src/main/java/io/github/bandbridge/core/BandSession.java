@@ -416,6 +416,14 @@ public final class BandSession {
         long now = System.currentTimeMillis();
         boolean inWindow = spo2WinStart > 0 && spo2WinEnd > spo2WinStart
                 && now >= spo2WinStart && now <= spo2WinEnd;
+        if (!inWindow && !spo2SensorOn) {
+            // One-shot per window: log why the sensor is off so a missing night is
+            // diagnosable from the timeline (window empty vs service not running).
+            if (spo2WinStart <= 0) {
+                Probe.post("hwhealth", "spo2 schedule | no window learned yet (fallback should set 21:00-08:00)");
+            }
+            return;
+        }
         if (inWindow && !spo2SensorOn) {
             if (sendSpo2Switch(true)) { spo2SensorOn = true; Probe.post("hwhealth", "spo2 schedule | on for sleep window"); }
         } else if (!inWindow && spo2SensorOn) {
