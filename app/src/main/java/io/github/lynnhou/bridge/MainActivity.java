@@ -39,6 +39,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.appcompat.widget.SwitchCompat;
+import androidx.core.content.FileProvider;
 import androidx.core.app.ActivityCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -1019,6 +1020,7 @@ private void applyHealth(int which, boolean enabled) {
         findViewById(R.id.btn_logs).setOnClickListener(v -> selectPage(PAGE_LOGS, true));
         findViewById(R.id.btn_home_donate).setOnClickListener(v -> selectPage(PAGE_DONATE, true));
         findViewById(R.id.btn_log_clear).setOnClickListener(v -> confirmClearLogs());
+        findViewById(R.id.btn_log_export).setOnClickListener(v -> exportLogs());
         findViewById(R.id.btn_donate_wechat).setOnClickListener(v -> donateWechat());
         findViewById(R.id.btn_donate_alipay).setOnClickListener(v -> donateAlipay());
         findViewById(R.id.btn_save_wechat).setOnClickListener(v ->
@@ -1266,6 +1268,29 @@ private void applyHealth(int which, boolean enabled) {
             case "hwtru" -> getString(R.string.log_kind_hwtru);
             default -> kind;
         };
+    }
+
+    /** Export the FULL log (retention window ignored) as a readable text file and open the
+     *  share sheet — the user can send it to the developer for diagnosis. */
+    private void exportLogs() {
+        java.io.File exported = SyncLog.export(this);
+        if (exported == null) {
+            Toast.makeText(this, R.string.logs_export_empty, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Uri uri = FileProvider.getUriForFile(this,
+                    "io.github.lynnhou.bridge.fileprovider", exported);
+            Intent send = new Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "O2O 同步日志")
+                    .putExtra(Intent.EXTRA_TEXT, "O2O 同步日志导出")
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, getString(R.string.logs_export)));
+        } catch (Throwable failure) {
+            Toast.makeText(this, R.string.logs_export_failed, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void confirmClearLogs() {
