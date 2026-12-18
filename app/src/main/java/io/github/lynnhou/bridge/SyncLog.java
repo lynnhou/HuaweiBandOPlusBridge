@@ -114,6 +114,56 @@ public final class SyncLog {
         return entries;
     }
 
+    /** Full log, oldest first, ignoring the retention window (for export/diagnostics). */
+    public static List<Entry> readAll(Context context) {
+        List<Entry> entries = new ArrayList<>();
+        synchronized (LOCK) {
+            File f = file(context);
+            if (!f.isFile()) return Collections.emptyList();
+            try (BufferedReader reader = new BufferedReader(new FileReader(f))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String[] parts = line.split("\t", 3);
+                    if (parts.length < 3) continue;
+                    long at;
+                    try { at = Long.parseLong(parts[0]); }
+                    catch (NumberFormatException ignored) { continue; }
+                    entries.add(new Entry(at, parts[1], parts[2]));
+                }
+            } catch (IOException | RuntimeException ignored) { }
+        }
+        return entries;
+    }
+
+    /**
+     * Export the FULL log (retention window ignored) as a readable text file in the app's
+     * external files dir, then hand it to the share sheet. Returns the file, or null.
+     */
+    public static File export(Context context) {
+        List<Entry> entries = readAll(context);
+        if (entries.isEmpty()) return null;
+        try {
+            File dir = context.getExternalFilesDir(null);
+            if (dir == null) dir = context.getNoBackupFilesDir();
+            java.text.SimpleDateFormat fmt =
+                    new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.getDefault());
+            File out = new File(dir, "o2o-sync-log-" + System.currentTimeMillis() + ".txt");
+            try (FileOutputStream os = new FileOutputStream(out)) {
+                StringBuilder sb = new StringBuilder();
+                sb.append("O2O 同步日志导出 ﾷ ").append(fmt.format(new java.util.Date()))
+                        .append(" · 共 ").append(entries.size()).append(" 条\n\n");
+                for (Entry e : entries) {
+                    sb.append(fmt.format(new java.util.Date(e.at))).append(" [")
+                        .append(e.kind).append("] ").append(e.text).append('\n');
+                }
+                os.write(sb.toString().getBytes(StandardCharsets.UTF_8));
+            }
+            return out;
+        } catch (IOException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
     public static void clear(Context context) {
         synchronized (LOCK) {
             lastLine = null;
