@@ -241,7 +241,13 @@ public class FitnessData {
 
             @Override
             public void parseTlv() throws ParseException {
-                this.count = this.tlv.getObject(0x81).getShort(0x02);
+                if (tlv.contains(0x7f)) {
+                    // Error answer (band busy / not ready) — count stays 0, complete stays false
+                    this.count = 0;
+                    return;
+                }
+                HuaweiTLV container = tlv.getObject(0x81);
+                this.count = container.getShort(0x02);
                 this.complete = true;
             }
         }
