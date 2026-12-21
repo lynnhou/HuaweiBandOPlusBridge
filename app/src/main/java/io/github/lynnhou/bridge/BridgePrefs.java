@@ -184,9 +184,53 @@ public final class BridgePrefs {
 
     /* ── 闹钟 / 压力开关 / 电量 / 通知策略 ───────────────────────────────── */
 
+    /* ── 开关见证（witness）：这四个健康开关已连续两晚在夜里被外部改写（应用内
+       无任何代码路径会写 false，且同期其他偏好如血氧模式完好）。UI 每次真实
+       切换都会同步写进独立的 bridge_witness 文件；服务每次启动时对照两份值，
+       不一致即以见证为准还原并记日志——无论是什么在夜里改写主文件，开关不再
+       丢失。见证独立成文件：主文件被整份回滚时见证仍在。 */
+
+    private static SharedPreferences witness(Context context) {
+        return context.getApplicationContext()
+                .getSharedPreferences("bridge_witness", Context.MODE_PRIVATE);
+    }
+
+    private static void noteWitness(Context context, String key, boolean enabled) {
+        witness(context).edit().putBoolean(key, enabled).apply();
+    }
+
+    /**
+     * 首次调用时把见证播种为当前值（不改变行为）；此后发现主偏好与见证不一致
+     * （外部改写）则以见证为准还原。返回已还原项的描述，空串 = 无需修复。
+     */
+    public static String healHealthSwitches(Context context) {
+        SharedPreferences main = prefs(context), wit = witness(context);
+        StringBuilder fixed = new StringBuilder();
+        for (int i = 0; i < WITNESS_KEYS.length; i++) {
+            String key = WITNESS_KEYS[i];
+            if (!wit.contains(key)) {
+                wit.edit().putBoolean(key, main.getBoolean(key, true)).apply();
+                continue;
+            }
+            boolean want = wit.getBoolean(key, true);
+            if (main.getBoolean(key, true) != want) {
+                main.edit().putBoolean(key, want).apply();
+                if (fixed.length() > 0) fixed.append("、");
+                fixed.append(WITNESS_LABELS[i]).append(want ? "（开）" : "（关）");
+            }
+        }
+        return fixed.toString();
+    }
+
+    private static final String[] WITNESS_KEYS =
+            {"stressSwitch", "healthSensors", "healthFeatures", "arrhythmiaSwitch"};
+    private static final String[] WITNESS_LABELS =
+            {"自动压力检测", "连续心率/TruSleep", "能力清单", "心律失常"};
+
     /** User's intent for the band's automatic stress switch; re-applied on every connect. */
     public static void setStressSwitch(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("stressSwitch", enabled).apply();
+        noteWitness(context, "stressSwitch", enabled);
     }
     public static boolean stressSwitch(Context context) { return prefs(context).getBoolean("stressSwitch", true); }
 
@@ -201,6 +245,7 @@ public final class BridgePrefs {
      */
     public static void setHealthSensors(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("healthSensors", enabled).apply();
+        noteWitness(context, "healthSensors", enabled);
     }
     public static boolean healthSensors(Context context) {
         return prefs(context).getBoolean("healthSensors", true);
@@ -235,6 +280,7 @@ public final class BridgePrefs {
 
     public static void setHealthFeatures(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("healthFeatures", enabled).apply();
+        noteWitness(context, "healthFeatures", enabled);
     }
     public static boolean healthFeatures(Context context) {
         return prefs(context).getBoolean("healthFeatures", true);
@@ -246,6 +292,7 @@ public final class BridgePrefs {
      */
     public static void setArrhythmiaSwitch(Context context, boolean enabled) {
         prefs(context).edit().putBoolean("arrhythmiaSwitch", enabled).apply();
+        noteWitness(context, "arrhythmiaSwitch", enabled);
     }
     public static boolean arrhythmiaSwitch(Context context) {
         return prefs(context).getBoolean("arrhythmiaSwitch", true);
@@ -328,6 +375,16 @@ public final class BridgePrefs {
         prefs(context).edit().putBoolean("sleepAutomation", enabled).apply();
     }
     public static boolean sleepAutomation(Context context) { return prefs(context).getBoolean("sleepAutomation", false); }
+
+    /* ── 1.4.3 night guard：夜间保活看门狗的用户开关 ───────────────────── */
+
+    /** 夜间保活（独立 Root 看门狗）开关；开启后由 NightGuard 以 root shell 常驻守护。 */
+    public static void setNightGuard(Context context, boolean enabled) {
+        prefs(context).edit().putBoolean("nightGuard", enabled).apply();
+    }
+    public static boolean nightGuard(Context context) {
+        return prefs(context).getBoolean("nightGuard", false);
+    }
 
     /** 版本检测主动通知开关（默认开）。 */
     public static void setUpdateCheckEnabled(Context context, boolean enabled) {
