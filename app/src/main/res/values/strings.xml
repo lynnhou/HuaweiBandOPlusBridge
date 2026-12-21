@@ -239,7 +239,7 @@
     <string name="linked_buffer_title">断连通知缓存</string>
     <string name="linked_buffer_desc">手环断开时每应用保留最新一条，重连后自动补发</string>
     <string name="linked_dnd_title">免打扰访问权限</string>
-    <string name="linked_dnd_desc">允许 O2O 切换系统免打扰，入睡联动才完整生效</string>
+    <string name="linked_dnd_desc">授予 O2O 切换系统免打扰的权限（点按本行会打开系统授权页，它不是功能开关）；入睡联动的夜间免打扰需要它</string>
 
     <!-- ===== 1.2.0: alarm mirror ===== -->
     <string name="alarm_interconnect">闹钟互联</string>
