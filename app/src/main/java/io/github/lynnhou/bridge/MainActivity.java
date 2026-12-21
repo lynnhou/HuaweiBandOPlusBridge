@@ -160,6 +160,11 @@ public class MainActivity extends AppCompatActivity {
     /** Row state refreshers, guarded by {@link #suppressRowEvents} during refresh(). */
     private final List<Runnable> rowRefreshers = new ArrayList<>();
     private boolean suppressRowEvents;
+    /** 1.4.3-spo2win：首个 onResume 完成前禁止一切开关行写入。系统恢复旧界面状态
+     *  （onRestoreInstanceState / 跨版本遗留的保存状态）会在 onResume 之前触发监听器，
+     *  12-22 实测一秒内把四个健康开关批量关掉还跳了授权页；真正的用户点击不可能发生在
+     *  onResume 之前，所以这个闸门零代价挡掉全部非人为触发。 */
+    private boolean rowEventsArmed;
 
     private int headerTopPadding;
     private float collapseProgress = -1f;
@@ -229,6 +234,10 @@ public class MainActivity extends AppCompatActivity {
                 }, "o2o-night-guard").start();
             }
         }
+        // Switch rows accept writes only from here on. The refresh() above has already
+        // repainted every row from the preferences, so any pre-resume visual noise from
+        // a restored stale state is gone by the time a finger can touch anything.
+        rowEventsArmed = true;
     }
 
     private void bindViews() {
@@ -373,11 +382,13 @@ public class MainActivity extends AppCompatActivity {
             // The preference is the single source of truth; buildRows() re-reads it anyway.
             sw.setSaveEnabled(false);
             sw.setOnCheckedChangeListener((button, checked) -> {
-                if (suppressRowEvents) return;
+                if (suppressRowEvents || !rowEventsArmed) return;
                 if (setter != null) setter.set(checked);
                 refresh();
             });
-            row.setOnClickListener(v -> { if (!suppressRowEvents) sw.toggle(); });
+            row.setOnClickListener(v -> {
+                if (!suppressRowEvents && rowEventsArmed) sw.toggle();
+            });
             if (getter != null) rowRefreshers.add(() -> sw.setChecked(getter.get()));
         } else {
             sw.setVisibility(View.GONE);
