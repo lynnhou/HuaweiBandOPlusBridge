@@ -36,6 +36,9 @@ public final class SleepAutomation {
         for (int i = 0; i < nights.length(); i++) {
             JSONObject n = nights.optJSONObject(i);
             if (n == null) continue;
+            // 午睡不算：TruSleep 会把白天小憩也当一段「睡眠」上报，午睡结束 10 分钟内
+            // 一同步就会被误判为「还在睡」，白天给用户开免打扰（12-21 实测发生）。
+            if (n.optBoolean("nap")) continue;
             long fall = n.optLong("fall");
             if (fall > newest) { newest = fall; newestWake = n.optLong("wake"); }   // pair fall/wake per night
         }
@@ -50,6 +53,7 @@ public final class SleepAutomation {
         // not switch DND on retroactively — that was the "醒来反而开了免打扰" bug.
         if (newestWake > 0 && System.currentTimeMillis() > newestWake + WAKE_BUFFER_MS) {
             Log.i(TAG, "sleep linkage | night already ended (wake=" + newestWake + "), skip DND");
+            SyncLog.append(app, "sleep", "入睡联动 · 该晚睡眠已结束，不开免打扰");
             return;
         }
 
@@ -62,6 +66,7 @@ public final class SleepAutomation {
                 nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALARMS);
                 schedulePeriodicCheck(app);
                 Log.i(TAG, "sleep linkage: DND enabled (wake=" + newestWake + ")");
+                SyncLog.append(app, "sleep", "入睡联动 · 免打扰已开启（夜间，醒后自动恢复）");
             }
         } catch (Throwable failure) {
             Log.w(TAG, "sleep DND failed: " + failure);
@@ -111,6 +116,7 @@ public final class SleepAutomation {
                     nm.setInterruptionFilter(previous);
                     restored = true;
                     Log.i(TAG, "sleep linkage: DND restored after wake");
+                    SyncLog.append(app, "sleep", "入睡联动 · 免打扰已恢复");
                 }
             }
         } catch (Throwable ignored) { }
