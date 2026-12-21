@@ -72,6 +72,11 @@ public final class TruSleepSync {
         JSONObject o = new JSONObject();
         o.put("fall", s.fallAsleepTime * 1000L);
         o.put("wake", s.wakeupTime * 1000L);
+        // 午睡标记：TruSleep 把白天小憩也作为一段「睡眠」上报（实测：score=-1、阶段码只有
+        // 5、几十分钟）。睡眠窗口学习与入睡免打扰只认整晚睡眠（>= 3 小时）；午睡数据
+        // 本身照常保留，写入 OPPO 健康不受影响。
+        o.put("nap", s.wakeupTime > s.fallAsleepTime
+                && (s.wakeupTime - s.fallAsleepTime) < 3L * 3600L);
         o.put("bed", s.bedTime > 0 ? s.bedTime * 1000L : 0);
         o.put("rise", s.risingTime > 0 ? s.risingTime * 1000L : 0);
         o.put("score", s.sleepScore);
