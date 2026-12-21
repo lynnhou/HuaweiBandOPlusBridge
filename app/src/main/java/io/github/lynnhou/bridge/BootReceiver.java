@@ -27,6 +27,24 @@ public final class BootReceiver extends BroadcastReceiver {
         if (!Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)
                 && !Intent.ACTION_BOOT_COMPLETED.equals(action)
                 && !ACTION_QUICKBOOT.equals(action)) return;
+        // 1.4.3: the night-guard root shell dies with a reboot; re-arm it early so the
+        // first night after a reboot is still covered. su may block on a root prompt, so
+        // goAsync keeps the receiver alive off the main thread; credential-encrypted
+        // storage not being ready yet just defers to MainActivity's re-arm.
+        try {
+            if (BridgePrefs.nightGuard(context)) {
+                final PendingResult pending = goAsync();
+                new Thread(() -> {
+                    try { NightGuard.start(context); }
+                    catch (Throwable unavailable) {
+                        Log.i(TAG, "night guard re-arm failed: "
+                                + unavailable.getClass().getSimpleName());
+                    } finally { pending.finish(); }
+                }, "o2o-boot-guard").start();
+            }
+        } catch (Throwable unavailable) {
+            Log.i(TAG, "night guard re-arm deferred: " + unavailable.getClass().getSimpleName());
+        }
         if (BandSyncService.isRunning()) return;
         try {
             if (!BridgePrefs.isEnabled(context)) return;
