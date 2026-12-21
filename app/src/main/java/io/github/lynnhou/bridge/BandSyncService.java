@@ -178,6 +178,9 @@ public final class BandSyncService extends Service {
         BandSyncService current = instance;
         BandSession s = current == null ? null : current.session;
         boolean sent = false;
+        // 能力清单 / 睡眠呼吸暂停筛查是「连接时上传一次」型设置：关闭没有对应的手环命令。
+        // 把这种情况当失败会弹误导性的「下发失败」提示（12-22 早晨实测）。
+        boolean offWithoutCommand = (which == 2 || which == 4) && !enabled;
         if (s != null && s.isReady()) {
             sent = switch (which) {
                 case 0 -> s.setStressEnabled(enabled);
@@ -191,12 +194,14 @@ public final class BandSyncService extends Service {
                 default -> enabled && s.uploadHealthFeatures();
             };
         }
+        if (offWithoutCommand) sent = true;
         SyncLog.append(app, "health", "用户" + (enabled ? "开启" : "关闭") + "了"
                 + (which == 0 ? "自动压力检测" : which == 1 ? "连续心率/TruSleep"
                 : which == 3 ? "脉搏波心律失常分析"
                 : which == 4 ? "睡眠呼吸暂停筛查"
                 : which == 5 ? "血氧监测" : "脉搏波与心律失常能力清单")
-                + (sent ? " ﾷ 已下发手环" : " · 手环未连接，将在下次连接时重发"));
+                + (offWithoutCommand ? " · 已记录，下次连接不再上传"
+                : (sent ? " ﾷ 已下发手环" : " · 手环未连接，将在下次连接时重发")));
         return sent;
     }
 
