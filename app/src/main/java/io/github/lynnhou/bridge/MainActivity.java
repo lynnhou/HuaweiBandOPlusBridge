@@ -167,6 +167,8 @@ public class MainActivity extends AppCompatActivity {
     private int navTabWidth;
     /** 1.3.1: allow exactly one direct wxp:// transfer attempt per visit to the donate page. */
     private boolean wechatDirectTried;
+    /** One night-guard re-arm per process lifetime (onResume). */
+    private static boolean guardEnsured;
 
     private interface BoolGetter { boolean get(); }
     private interface BoolSetter { void set(boolean value); }
@@ -210,6 +212,22 @@ public class MainActivity extends AppCompatActivity {
         if (BridgePrefs.isEnabled(this) && !BandSyncService.isRunning()
                 && missingRequiredPermissions().isEmpty()) {
             startBandService();
+        }
+        // Re-arm the night guard once per process lifetime: it may have died with a reboot
+        // or an LSPosed reload. NightGuard.start() exits immediately when one already runs.
+        // The available() probe keeps the toggle honest when the root grant was revoked.
+        if (!guardEnsured) {
+            guardEnsured = true;
+            if (BridgePrefs.nightGuard(this)) {
+                new Thread(() -> {
+                    boolean ok = RootEnhancer.available() && NightGuard.start(this);
+                    if (!ok) runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        Toast.makeText(this, R.string.nightguard_restart_failed,
+                                Toast.LENGTH_LONG).show();
+                    });
+                }, "o2o-night-guard").start();
+            }
         }
     }
 
@@ -348,6 +366,12 @@ public class MainActivity extends AppCompatActivity {
             sw.setVisibility(View.VISIBLE);
             arrow.setVisibility(View.GONE);
             sw.setChecked(getter != null && getter.get());
+            // 1.4.3: never let the system save / restore the view's own checked state.
+            // CompoundButton.onRestoreInstanceState calls setChecked() AFTER onCreate,
+            // which fires this listener with a stale value and silently writes it into the
+            // preferences — one plausible source of "switches turned themselves off".
+            // The preference is the single source of truth; buildRows() re-reads it anyway.
+            sw.setSaveEnabled(false);
             sw.setOnCheckedChangeListener((button, checked) -> {
                 if (suppressRowEvents) return;
                 if (setter != null) setter.set(checked);
@@ -535,6 +559,12 @@ public class MainActivity extends AppCompatActivity {
 
     private void buildRootRows() {
         LinearLayout host = findViewById(R.id.root_container);
+        // 1.4.3: the overnight-survival switch. An independent root shell thaws ColorOS
+        // freezes and restarts the service after a night kill, so sleep-window SpO2 and
+        // TruSleep no longer depend on ColorOS's goodwill.
+        addRow(host, R.drawable.ic_moon,
+                getString(R.string.root_act_nightguard), getString(R.string.root_act_nightguard_desc),
+                true, () -> BridgePrefs.nightGuard(this), v -> toggleNightGuard(v), null);
         addRow(host, R.drawable.ic_shield,
                 getString(R.string.root_act_setup), getString(R.string.root_act_setup_desc),
                 false, null, null,
@@ -1464,6 +1494,30 @@ private void applyHealth(int which, boolean enabled) {
                 .show();
     }
 
+    /** Root-page switch: turn the independent night-watch shell on / off. */
+    private void toggleNightGuard(boolean on) {
+        if (!on) {
+            BridgePrefs.setNightGuard(this, false);
+            NightGuard.stop(this);
+            return;
+        }
+        BridgePrefs.setNightGuard(this, true);
+        SyncLog.append(this, "guard", "夜间保活开启中（需要 Root 授权）");
+        new Thread(() -> {
+            boolean ok = RootEnhancer.available() && NightGuard.start(this);
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                if (!ok) {
+                    BridgePrefs.setNightGuard(this, false);
+                    Toast.makeText(this, R.string.nightguard_no_root, Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(this, R.string.nightguard_on, Toast.LENGTH_LONG).show();
+                }
+                refresh();
+            });
+        }, "o2o-night-guard").start();
+    }
+
     /** Progress dialog, then the command output, always delivered on the UI thread. */
     private void runRootAction(RootAction action) {
         AlertDialog progress = new AlertDialog.Builder(this)
@@ -1639,6 +1693,15 @@ private void applyHealth(int which, boolean enabled) {
                     + " 心律失常=" + BridgePrefs.arrhythmiaSwitch(this)
                     + " 通知使用权=" + notificationAccessEnabled()
                     + " 免打扰=" + dndAccessGranted());
+            // 1.4.3: the four health switches flipped themselves off two nights in a row
+            // with no in-app writer. Restore them from the witness file and say so — the
+            // user should never have to re-toggle by hand again.
+            String healed = BridgePrefs.healHealthSwitches(this);
+            if (!healed.isEmpty()) {
+                SyncLog.append(this, "diag", "开关自愈 · 已按见证还原 " + healed);
+                Toast.makeText(this, getString(R.string.switches_healed, healed),
+                        Toast.LENGTH_LONG).show();
+            }
         }
         // Clear loading state on button
         startButton.setTag(null);
