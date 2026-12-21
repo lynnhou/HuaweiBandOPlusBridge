@@ -413,6 +413,20 @@ public final class BandSyncService extends Service {
             return START_NOT_STICKY;
         }
         if (session != null) return START_STICKY;
+        // 1.4.3 night-guard era: every real (re)build of the session — the morning ColorOS
+        // restart, a root-guard resurrection after a night kill, a manual start — logs a
+        // switch snapshot so an overnight prefs flip is visible on the timeline, and heals
+        // the four health switches from the witness file first. The band then gets the
+        // user's real settings on this connect instead of silently running with half of
+        // them switched off.
+        String healed = BridgePrefs.healHealthSwitches(this);
+        SyncLog.append(this, "diag", "服务启动 · 开关快照 压力=" + BridgePrefs.stressSwitch(this)
+                + " 传感器=" + BridgePrefs.healthSensors(this)
+                + " 清单=" + BridgePrefs.healthFeatures(this)
+                + " 心律失常=" + BridgePrefs.arrhythmiaSwitch(this)
+                + " 血氧模式=" + BridgePrefs.spo2Mode(this)
+                + " 夜间保活=" + BridgePrefs.nightGuard(this)
+                + (healed.isEmpty() ? "" : " · 自愈：" + healed));
         running = true;
         seedBondedAddress();
         try {
