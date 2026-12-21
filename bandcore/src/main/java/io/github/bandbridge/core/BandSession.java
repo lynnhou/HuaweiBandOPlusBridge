@@ -416,8 +416,16 @@ public final class BandSession {
         }
         if (spo2Mode != 1) return;
         long now = System.currentTimeMillis();
-        boolean inWindow = spo2WinStart > 0 && spo2WinEnd > spo2WinStart
-                && now >= spo2WinStart && now <= spo2WinEnd;
+        // 学到的窗口是「某一晚」的绝对时间。Root 看门狗时代会话可以连续在线好几天，
+        // 不能指望重连来刷新窗口：把窗口按 24 小时向前滚动到覆盖当前时刻——
+        // 作息稳定时每晚窗口相同，这样每天的夜里都在窗口内、白天都在窗外。
+        long winStart = spo2WinStart, winEnd = spo2WinEnd;
+        if (winStart > 0 && winEnd > winStart && winEnd < now) {
+            long dayMs = 24L * 3_600_000L;
+            for (int i = 0; i < 60 && winEnd < now; i++) { winStart += dayMs; winEnd += dayMs; }
+        }
+        boolean inWindow = winStart > 0 && winEnd > winStart
+                && now >= winStart && now <= winEnd;
         if (!inWindow && !spo2SensorOn) {
             // One-shot per window: log why the sensor is off so a missing night is
             // diagnosable from the timeline (window empty vs service not running).
