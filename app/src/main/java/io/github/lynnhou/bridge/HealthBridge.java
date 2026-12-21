@@ -298,6 +298,10 @@ public final class HealthBridge {
                     winEnd += 24L * 3600_000L;
                 }
                 BridgePrefs.setSpo2Window(context, winStart, winEnd);
+                // 1.4.3-spo2win：会话只在连接时读一次窗口；夜间保活让会话一连就是好几天，
+                // 不推进去的话调度器整晚拿着旧窗口判定「窗外」，0x24 一次都不发（这正是
+                // 12-21 晚整夜 spo=0 且无一条 autoSpO2 日志的根因）。
+                try { session.setSpo2Window(winStart, winEnd); } catch (Throwable ignored) { }
             } catch (Throwable ignored) { }
             try { SleepAutomation.onNights(context, nights); } catch (Throwable ignored) { }
         } catch (Throwable failure) {
