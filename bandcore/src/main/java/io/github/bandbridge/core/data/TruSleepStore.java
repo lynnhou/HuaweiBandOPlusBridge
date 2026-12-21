@@ -36,19 +36,22 @@ public final class TruSleepStore {
         } catch (Throwable ignored) { map.clear(); }
     }
 
-    /** 最后一晚醒来的时间（秒）；没有就 0 */
+    /** 最后一晚醒来的时间（秒）；没有就 0。午睡（nap=true）不算——白天小憩不能
+     *  污染睡眠窗口学习，否则学出个「白天窗口」，夜里 0x24 永远不开。 */
     public synchronized long lastWakeSec() {
         load();
         long m = 0;
-        for (JSONObject o : map.values()) m = Math.max(m, o.optLong("wake") / 1000L);
+        for (JSONObject o : map.values())
+            if (!o.optBoolean("nap")) m = Math.max(m, o.optLong("wake") / 1000L);
         return m;
     }
 
-    /** 最后一晚入睡的时间（秒）；没有就 0 */
+    /** 最后一晚入睡的时间（秒）；没有就 0（同样跳过午睡）。 */
     public synchronized long lastFallSec() {
         load();
         long m = 0;
-        for (JSONObject o : map.values()) m = Math.max(m, o.optLong("fall") / 1000L);
+        for (JSONObject o : map.values())
+            if (!o.optBoolean("nap")) m = Math.max(m, o.optLong("fall") / 1000L);
         return m;
     }
 
