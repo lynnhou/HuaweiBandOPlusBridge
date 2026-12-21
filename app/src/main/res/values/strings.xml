@@ -347,6 +347,14 @@
     <string name="root_act_alarm">立即同步手机闹钟</string>
     <string name="root_act_alarm_desc">强制把当前手机下一闹钟写入手环 1 号槽，不等待 60 秒心跳</string>
 
+    <!-- ===== 1.4.3: night guard (root keep-alive) ===== -->
+    <string name="root_act_nightguard">夜间保活（Root 看门狗）</string>
+    <string name="root_act_nightguard_desc">独立于应用的 Root 守夜进程：被 ColorOS 冻结时立即解冻、被查杀后自动拉起同步服务，并定期补授通知使用权等授权；睡觉时的血氧与睡眠数据不再丢失</string>
+    <string name="nightguard_on">夜间保活已开启：今晚起由 Root 看门狗守护，无需再调整电池设置</string>
+    <string name="nightguard_no_root">未检测到 Root，夜间保活未开启；请先在 KernelSU / Magisk 中授予 O2O 权限</string>
+    <string name="nightguard_restart_failed">夜间保活看门狗拉起失败，请打开 O2O 手动确认 Root 授权</string>
+    <string name="switches_healed">检测到健康开关被外部改写，已自动还原：%1$s</string>
+
     <!-- ===== 1.2.0: about ===== -->
     <string name="about_version">版本 1.4.3（versionCode 29）· 覆盖安装保留配对与历史数据</string>
 
