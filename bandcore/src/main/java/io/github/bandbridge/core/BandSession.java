@@ -937,6 +937,14 @@ public final class BandSession {
                     try { hooks.onNotificationDismissed("电话", "", 0, "", "call"); } catch (Throwable ignored) { }
                 }
                 Probe.post("hwnotify", "band state change | status=" + status);
+            } else if (svc == 0x07 && cmd == 0x0f) {                       // 生理期测量许可请求 → ACK 回 0x000186A0
+                HuaweiPacket r = new HuaweiPacket(a.getParamsProvider());
+                r.serviceId = 0x07; r.commandId = 0x0f;
+                r.setTlv(new HuaweiTLV().put(0x7f, 0x000186A0));
+                r.complete = true;
+                HuaweiLink l = link;
+                if (l != null) for (byte[] s : r.serialize()) l.send(s);
+                Probe.post("hwhealth", "spo permission | ack 0x000186A0");
             } else if (svc == 0x01 && cmd == (DeviceConfig.BatteryLevel.id_change & 0xFF)
                     && p instanceof DeviceConfig.BatteryLevel.Response) {
                 int level = ((DeviceConfig.BatteryLevel.Response) p).level & 0xFF;

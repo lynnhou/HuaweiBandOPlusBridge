@@ -34,6 +34,15 @@ public final class BridgeNotificationListener extends NotificationListenerServic
     /** Pending notification keys to cancel when the band dismisses them (band → phone sync). */
     private static final Map<String, Long> pendingCancels = new LinkedHashMap<>();
 
+    /**
+     * Notification keys we cancelled on the phone because the band dismissed them.
+     * When onNotificationRemoved fires for these, we must NOT forward the removal
+     * back to the band — that would create an infinite loop:
+     * band dismiss → phone cancel → onNotificationRemoved → send removeNotification
+     * to band → band dismiss again → ...
+     */
+    private static final java.util.Set<String> skipForward = java.util.Collections.newSetFromMap(new LinkedHashMap<>());
+
     private CancelReceiver cancelReceiver;
 
     private static final class Meta {
@@ -118,6 +127,8 @@ public final class BridgeNotificationListener extends NotificationListenerServic
             String app = intent.getStringExtra("app");
             String category = intent.getStringExtra("category");
             if (key != null && !key.isEmpty()) {
+                // Mark this key so onNotificationRemoved knows not to forward back to the band.
+                skipForward.add(key);
                 try { cancelNotification(key); } catch (Throwable ignored) { }
                 forwarded.remove(key);
             } else {
@@ -213,6 +224,9 @@ public final class BridgeNotificationListener extends NotificationListenerServic
     public void onNotificationRemoved(StatusBarNotification sbn) {
         if (sbn == null) return;
         String key = sbn.getKey();
+        // If we cancelled this notification because the band dismissed it, do NOT
+        // forward the removal back to the band — that would create an infinite loop.
+        if (skipForward.remove(key)) return;
         boolean isAlarm = sbn.getPackageName() != null
                 && (sbn.getPackageName().contains("alarmclock")
                     || sbn.getPackageName().contains("clock"));
