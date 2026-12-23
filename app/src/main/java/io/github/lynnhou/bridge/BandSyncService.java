@@ -425,13 +425,29 @@ public final class BandSyncService extends Service {
         // user's real settings on this connect instead of silently running with half of
         // them switched off.
         String healed = BridgePrefs.healHealthSwitches(this);
-        SyncLog.append(this, "diag", "服务启动 · 开关快照 压力=" + BridgePrefs.stressSwitch(this)
+        String err = BridgePrefs.error(this);
+        StringBuilder snap = new StringBuilder("服务启动 · 开关快照 压力=" + BridgePrefs.stressSwitch(this)
                 + " 传感器=" + BridgePrefs.healthSensors(this)
                 + " 清单=" + BridgePrefs.healthFeatures(this)
                 + " 心律失常=" + BridgePrefs.arrhythmiaSwitch(this)
                 + " 血氧模式=" + BridgePrefs.spo2Mode(this)
-                + " 夜间保活=" + BridgePrefs.nightGuard(this)
-                + (healed.isEmpty() ? "" : " · 自愈：" + healed));
+                + " 夜间保活=" + BridgePrefs.nightGuard(this));
+        try {
+            long ws = BridgePrefs.spo2WinStart(this), we = BridgePrefs.spo2WinEnd(this);
+            if (ws > 0 && we > ws) {
+                snap.append(" 血氧窗口=")
+                        .append(java.time.ZonedDateTime.ofInstant(
+                                java.time.Instant.ofEpochMilli(ws), java.time.ZoneId.systemDefault())
+                                .toLocalTime().withNano(0).toString())
+                        .append("→")
+                        .append(java.time.ZonedDateTime.ofInstant(
+                                java.time.Instant.ofEpochMilli(we), java.time.ZoneId.systemDefault())
+                                .toLocalTime().withNano(0).toString());
+            }
+        } catch (Throwable ignored) { }
+        if (!err.isEmpty()) snap.append(" 状态错误=").append(err);
+        if (!healed.isEmpty()) snap.append(" ﾷ 自愈：").append(healed);
+        SyncLog.append(this, "diag", snap.toString());
         running = true;
         seedBondedAddress();
         try {
