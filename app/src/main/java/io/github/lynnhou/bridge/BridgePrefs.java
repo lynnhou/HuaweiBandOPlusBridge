@@ -122,10 +122,11 @@ public final class BridgePrefs {
                     + " 条（重复 " + duplicates + "，失败 " + failed + "）· 样本 " + samples
                     + " 格 · 睡眠 " + nights + " 晚 · 待写入 " + pending);
         }
-        // Data was really accepted by OPPO Health: keep only the recent trace so the
-        // log stays useful for debugging a current problem without hoarding history.
+        // Data was really accepted by OPPO Health: keep a diagnosable overnight trace
+        // (12h — the 30 min window used to wipe out exactly the night evidence we need
+        // to debug "no SpO2 overnight" reports; MAX_LINES caps the file regardless).
         if (written > 0 && logAutoTrim(context)) {
-            SyncLog.trimToRecent(context, 30 * 60_000L);
+            SyncLog.trimToRecent(context, 12 * 3_600_000L);
         }
     }
 
