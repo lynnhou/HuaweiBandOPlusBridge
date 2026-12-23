@@ -59,6 +59,8 @@ public final class HealthBridge {
         BridgePrefs.setLastSyncAt(context, nowWall);
         try { SleepAutomation.checkRestore(context); } catch (Throwable ignored) { }   // 醒来后恢复免打扰
         Stats stats = new Stats();
+        // 12-24：开关状态每 60 s 记一条——夜里若再被外部改写，明早导出能精确定位时刻
+        logSwitchState(context);
         try {
             String deviceId = BridgePrefs.deviceId(context);
             String mac = BridgePrefs.mac(context);
@@ -237,9 +239,11 @@ public final class HealthBridge {
                     int avgSpo = night.optInt("avgSpo", -1);
                     Log.i(TAG, "睡眠血氧 mode=" + spo2Mode + " avgSpo=" + avgSpo + " fall=" + fall + " wake=" + wake);
                     // 1.4.3-evidence：这条进时间线，明早导出就能直接看到手环昨晚到底有没有血氧值
-                    // （avgSpo=-1 = 0x24 没开 / 没测到；>=60 = 有数据）。
-                    SyncLog.append(context, "sleep", "睡眠血氧 mode=" + spo2Mode
-                            + " avgSpo=" + avgSpo + " 窗=" + fall + "→" + wake);
+                    // （avgSpo=-1 = 0x24 没开 / 没测到；>=60 = 有数据）。只打最近 3 晚，历史 18 晚全打会刷爆日志。
+                    if (i >= nights.length() - 3) {
+                        SyncLog.append(context, "sleep", "睡眠血氧 mode=" + spo2Mode
+                                + " avgSpo=" + avgSpo + " 窗=" + fall + "→" + wake);
+                    }
                     if (avgSpo >= 60 && avgSpo <= 100) {
                         enqueue(store, deviceId, "spo2", fall, wake,
                                 avgSpo, "sleep", zoneId, true, null, stats);
@@ -312,6 +316,22 @@ public final class HealthBridge {
             Log.w(TAG, "sleep sync failed", failure);
             if (stats.firstError == null) stats.firstError = "睡眠：" + failure.getClass().getSimpleName();
         }
+    }
+
+    /** 每 60 s 记一次四个健康开关 + 血氧模式（kind=switch）。夜里被外部改写时，明早导出
+     *  按时间戳就能看出是哪一次同步后变的——这是抓「谁在夜里关开关」的关键证据。 */
+    private static long lastSwitchLogAt;
+    private static void logSwitchState(Context context) {
+        long now = System.currentTimeMillis();
+        if (now - lastSwitchLogAt < 60_000L) return;
+        lastSwitchLogAt = now;
+        try {
+            SyncLog.append(context, "switch", "开关 压力=" + BridgePrefs.stressSwitch(context)
+                    + " 传感器=" + BridgePrefs.healthSensors(context)
+                    + " 清单=" + BridgePrefs.healthFeatures(context)
+                    + " 心律失常=" + BridgePrefs.arrhythmiaSwitch(context)
+                    + " 血氧模式=" + BridgePrefs.spo2Mode(context));
+        } catch (Throwable ignored) { }
     }
 
     /** Minute-level night SpO2 from the band's minute archive (fall→wake window of the last
