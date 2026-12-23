@@ -236,6 +236,10 @@ public final class HealthBridge {
                 if (spo2Mode != 0) {
                     int avgSpo = night.optInt("avgSpo", -1);
                     Log.i(TAG, "睡眠血氧 mode=" + spo2Mode + " avgSpo=" + avgSpo + " fall=" + fall + " wake=" + wake);
+                    // 1.4.3-evidence：这条进时间线，明早导出就能直接看到手环昨晚到底有没有血氧值
+                    // （avgSpo=-1 = 0x24 没开 / 没测到；>=60 = 有数据）。
+                    SyncLog.append(context, "sleep", "睡眠血氧 mode=" + spo2Mode
+                            + " avgSpo=" + avgSpo + " 窗=" + fall + "→" + wake);
                     if (avgSpo >= 60 && avgSpo <= 100) {
                         enqueue(store, deviceId, "spo2", fall, wake,
                                 avgSpo, "sleep", zoneId, true, null, stats);
