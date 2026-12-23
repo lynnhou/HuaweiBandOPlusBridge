@@ -46,7 +46,7 @@ public final class SyncLog {
         }
     }
 
-    private static final int MAX_LINES = 400;
+    private static final int MAX_LINES = 2000;
     private static final Object LOCK = new Object();
     private static volatile String lastLine;
     private static volatile long lastAt;
@@ -138,10 +138,11 @@ public final class SyncLog {
     /**
      * Export the FULL log (retention window ignored) as a readable text file in the app's
      * external files dir, then hand it to the share sheet. Returns the file, or null.
+     * Also appends the night-guard shell's own log (thaw / start / exit lines) so a
+     * morning export can prove whether the root watchdog was alive all night.
      */
     public static File export(Context context) {
         List<Entry> entries = readAll(context);
-        if (entries.isEmpty()) return null;
         try {
             File dir = context.getExternalFilesDir(null);
             if (dir == null) dir = context.getNoBackupFilesDir();
@@ -154,7 +155,20 @@ public final class SyncLog {
                         .append(" · 共 ").append(entries.size()).append(" 条\n\n");
                 for (Entry e : entries) {
                     sb.append(fmt.format(new java.util.Date(e.at))).append(" [")
-                        .append(e.kind).append("] ").append(e.text).append('\n');
+                            .append(e.kind).append("] ").append(e.text).append('\n');
+                }
+                File guard = new File(context.getApplicationContext().getNoBackupFilesDir(),
+                        NightGuard.LOG_FILE);
+                if (guard.isFile()) {
+                    sb.append("\n── 夜间保活看门狗日志（Root shell 自己的记录）──\n");
+                    try (java.io.BufferedReader reader =
+                                 new java.io.BufferedReader(new java.io.FileReader(guard))) {
+                        List<String> lines = new ArrayList<>();
+                        String line;
+                        while ((line = reader.readLine()) != null) lines.add(line);
+                        int from = Math.max(0, lines.size() - 60);
+                        for (int i = from; i < lines.size(); i++) sb.append(lines.get(i)).append('\n');
+                    } catch (IOException | RuntimeException ignored) { }
                 }
                 os.write(sb.toString().getBytes(StandardCharsets.UTF_8));
             }
