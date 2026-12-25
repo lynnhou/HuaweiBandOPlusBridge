@@ -373,6 +373,8 @@
     <string name="settings_theme_desc">跟随系统 / 亮色 / 暗色 · 点此切换</string>
     <string name="settings_header_color">顶部底色</string>
     <string name="settings_header_color_desc">选择常见的顶栏配色 · 点此切换</string>
+    <string name="settings_glass_nav">液态玻璃导航栏</string>
+    <string name="settings_glass_nav_desc">底部导航栏的磨砂玻璃质感（顶部高光 + 玻璃光泽）；关闭则用纯色半透明条</string>
     <string name="settings_log_retention">日志保留时长</string>
     <string name="settings_log_retention_desc">超过时长的日志自动清除 · 点此切换</string>
     <string name="settings_log_auto_trim">同步成功后精简日志</string>
