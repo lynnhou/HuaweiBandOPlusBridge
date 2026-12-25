@@ -153,7 +153,10 @@ public final class HealthRecord {
             }
         }
         if ((heartRate || oxygen || stress) && endMs - startMs
-                != ("continuous".equals(measurementMode) ? 60_000L : 1L)) {
+                != ("continuous".equals(measurementMode) ? 60_000L : 1L)
+                // 睡眠血氧是分钟级记录（mode=sleep，每分钟 60000ms）——睡眠写入器按窗口聚合，
+                // 与 continuous 全天血氧不同。12-25 实测：这条严格校验把整夜血氧全判 INVALID_MEASUREMENT_INTERVAL。
+                && !(oxygen && "sleep".equals(measurementMode) && endMs - startMs == 60_000L)) {
             throw new IllegalArgumentException("INVALID_MEASUREMENT_INTERVAL");
         }
         if ((sport || trackFile) && endMs - startMs > 48L * 3_600_000L) {
