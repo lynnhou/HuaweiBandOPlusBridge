@@ -337,10 +337,10 @@ public final class HealthBridge {
     /** Minute-level night SpO2 from the band's minute archive (fall→wake window of the last
      *  night). Secondary source: works even when the TruSleep summary lacks SpO2, as long as
      *  the band filled minute spo while 0x24 was on.
-     *  12-25 深度审查：这台手环 19 晚的 TruSleep 摘要 avgSpo 恒为 -1（主路径死），
-     *  而分钟档案里 0x24 开启期间血氧值一直在（96-99）。旧实现吃调用方传入的 3 天
-     *  samples JSON——睡眠窗口错位（夜里醒来时 lastFall/Wake 还是上一晚）时范围对不上，
-     *  一条都写不出去且无痕迹。改为直接向手环按 [fall-2min, wake+2min] 取数，并留痕。 */
+     *  12-25 深度审查终极根因：SampleStore.query() 返回的 t 是「毫秒」，而 fallSec/wakeSec
+     *  是「秒」。旧代码拿毫秒比秒（sec < fallSec 永远为假、sec >= wakeSec 永远为真）→ 整夜
+     *  血氧一条都写不出去。这是从第一天就存在的单位 bug，不是窗口错位。修复：t 除以 1000
+     *  转回秒再比。 */
     private static long lastNightSpoLogAt;
     private static void enqueueNightMinuteSpo2(Context context, HealthRecordStore store, String deviceId,
             BandSession session, Stats stats) {
@@ -355,7 +355,7 @@ public final class HealthBridge {
             String zone = ZoneId.systemDefault().getId();
             int kept = 0, inWindow = 0;
             for (int i = 0; i < t.length(); i++) {
-                long sec = t.optLong(i);
+                long sec = t.optLong(i) / 1000L;   // query 返回毫秒 → 转回秒，与 fallSec/wakeSec 同单位
                 if (sec < fallSec || sec >= wakeSec) continue;
                 inWindow++;
                 int v = spo.optInt(i);
