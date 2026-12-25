@@ -199,6 +199,7 @@ public class MainActivity extends AppCompatActivity {
         setupGestures();
         setupPredictiveBack();
         setupNavIndicator();
+        applyNavGlass();
         refresh();
         // 版本检测：App 启动后延迟 3 秒，每天最多自动检查一次（发现新版弹窗）。
         headerView.postDelayed(() -> UpdateChecker.checkAuto(this), 3000L);
@@ -511,6 +512,10 @@ public class MainActivity extends AppCompatActivity {
         addActionRow(host, R.drawable.ic_palette,
                 getString(R.string.settings_header_color), this::colorDesc,
                 this::showHeaderColorDialog);
+        addRow(host, R.drawable.ic_settings,
+                getString(R.string.settings_glass_nav), getString(R.string.settings_glass_nav_desc),
+                true, () -> BridgePrefs.glassNav(this),
+                v -> { BridgePrefs.setGlassNav(this, v); applyNavGlass(); }, null);
         addActionRow(host, R.drawable.ic_settings,
                 getString(R.string.settings_log_retention), this::retentionDesc,
                 this::showLogRetentionDialog);
@@ -1075,6 +1080,13 @@ private void applyHealth(int which, boolean enabled) {
         tabSettings.setOnClickListener(v -> selectPage(PAGE_SETTINGS, true));
 
         selectPage(PAGE_HOME, false);
+    }
+
+    /** 液态玻璃导航栏开关：on/off 切换底部导航栏背景（系统自动选亮/暗 drawable 变体）。 */
+    private void applyNavGlass() {
+        if (bottomNav == null) return;
+        bottomNav.setBackgroundResource(BridgePrefs.glassNav(this)
+                ? R.drawable.nav_glass : R.drawable.nav_plain);
     }
 
     private void setupNavIndicator() {
