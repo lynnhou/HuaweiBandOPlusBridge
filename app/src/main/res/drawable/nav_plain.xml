@@ -2,8 +2,8 @@
 <!-- Plain translucent fallback bar (liquid glass OFF), light. -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
     <gradient
-        android:startColor="#CCF2F5F8FF"
-        android:centerColor="#CCE8F0FFFF"
+        android:startColor="#CCF2F5F8"
+        android:centerColor="#CCE8F0FF"
         android:endColor="#CCF0FFFF"
         android:angle="270" />
     <corners android:radius="30dp" />
