@@ -115,6 +115,10 @@ public final class HealthRecord {
                 || sleepStage && "manual".equals(measurementMode)
                 || sleepBreath && !"sleep".equals(measurementMode)
                 || complete && !sleepInterval
+                        // 睡眠血氧分钟记录（oxygen+sleep）complete=true 是「属于睡眠会话」的标记，
+                        // 睡眠写入器按窗口聚合分钟值，不看 complete。此前 complete && !sleepInterval
+                        // 把这批记录在更早的校验就判 INVALID_MEASUREMENT_MODE（写入=0 的直接原因之一）。
+                        && !(oxygen && "sleep".equals(measurementMode))
                 || (calories != null || distance != null || moveAbout != null) && !steps && !sport
                 || (reps != null || heart != null || duration != null || bestPace != null
                         || avgCadence != null || maxCadence != null) && !sport
