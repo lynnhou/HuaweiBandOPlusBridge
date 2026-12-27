@@ -1125,8 +1125,7 @@ private void applyHealth(int which, boolean enabled) {
         bottomNav.setRenderEffect(null);
     }
 
-    /** 触摸跟手：手指在导航栏拖动时指示器实时跟随，松手吸附到最近标签并切换页面。
-     *  轻点（未拖动）时交给子标签的 click listener 处理，不拦截。 */
+    /** 触摸跟手：手指在导航栏拖动时指示器实时跟随，松手吸附到最近标签并切换页面。 */
     private void setupNavTouchFollow() {
         if (bottomNav == null) return;
         bottomNav.setOnTouchListener((v, event) -> {
@@ -1138,27 +1137,29 @@ private void applyHealth(int which, boolean enabled) {
                     touchStartX = x;
                     touchDragging = false;
                     navIndicator.animate().cancel();
-                    return true;   // consume DOWN so we get MOVE/UP
+                    // 在 DOWN 时就阻止父容器拦截——否则第一次 MOVE 时父容器（ScrollView）
+                    // 会拦截事件用于滚动，后续 MOVE 不再到达导航栏，拖不动。
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
                 case MotionEvent.ACTION_MOVE:
                     if (Math.abs(x - touchStartX) > dp(8)) touchDragging = true;
                     if (touchDragging) {
-                        v.getParent().requestDisallowInterceptTouchEvent(true);
-                        float frac = Math.max(0f, Math.min(3f, x / navTabWidth));
-                        navIndicator.setTranslationX(frac * navTabWidth);
+                    float frac = Math.max(0f, Math.min(3f, x / navTabWidth));
+                    navIndicator.setTranslationX(frac * navTabWidth);
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
+                    v.getParent().requestDisallowInterceptTouchEvent(false);
                     if (touchDragging) {
                         touchDragging = false;
-                        v.getParent().requestDisallowInterceptTouchEvent(false);
                         int tab = Math.round(navIndicator.getTranslationX() / navTabWidth);
                         tab = Math.max(PAGE_HOME, Math.min(PAGE_SETTINGS, tab));
                         selectPage(tab, false);
                         wobbleTab(tab);
                         return true;
                     }
-                    // Tap (no drag): manually select the tab under the finger
+                    // Tap (no drag): select the tab under the finger
                     int tab = Math.round(x / navTabWidth);
                     tab = Math.max(PAGE_HOME, Math.min(PAGE_SETTINGS, tab));
                     selectPage(tab, true);
