@@ -512,10 +512,9 @@ public class MainActivity extends AppCompatActivity {
         addActionRow(host, R.drawable.ic_palette,
                 getString(R.string.settings_header_color), this::colorDesc,
                 this::showHeaderColorDialog);
-        addRow(host, R.drawable.ic_settings,
-                getString(R.string.settings_glass_nav), getString(R.string.settings_glass_nav_desc),
-                true, () -> BridgePrefs.glassNav(this),
-                v -> { BridgePrefs.setGlassNav(this, v); applyNavGlass(); }, null);
+        addActionRow(host, R.drawable.ic_settings,
+                getString(R.string.settings_glass_nav), this::glassLevelDesc,
+                this::showGlassLevelDialog);
         addActionRow(host, R.drawable.ic_settings,
                 getString(R.string.settings_log_retention), this::retentionDesc,
                 this::showLogRetentionDialog);
@@ -1010,6 +1009,35 @@ private void applyHealth(int which, boolean enabled) {
         });
     }
 
+    private String glassLevelDesc() {
+        int level = BridgePrefs.glassLevel(this);
+        return getString(switch (level) {
+            case 0 -> R.string.glass_level_off;
+            case 1 -> R.string.glass_level_standard;
+            default -> R.string.glass_level_enhanced;
+        });
+    }
+
+    private void showGlassLevelDialog() {
+        final int[] levels = {0, 1, 2};
+        final int current = BridgePrefs.glassLevel(this);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.settings_glass_nav)
+                .setSingleChoiceItems(
+                        new String[]{
+                                getString(R.string.glass_level_off),
+                                getString(R.string.glass_level_standard),
+                                getString(R.string.glass_level_enhanced),
+                        }, current, (d, which) -> {
+                    BridgePrefs.setGlassLevel(this, levels[which]);
+                    applyNavGlass();
+                    d.dismiss();
+                    refresh();
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private void showLogRetentionDialog() {
         final int[] hours = {6, 24, 72, 168, 0};
         CharSequence[] labels = {
@@ -1082,11 +1110,27 @@ private void applyHealth(int which, boolean enabled) {
         selectPage(PAGE_HOME, false);
     }
 
-    /** 液态玻璃导航栏开关：on/off 切换底部导航栏背景（系统自动选亮/暗 drawable 变体）。 */
+    /** 液态玻璃导航栏：按档位选 drawable + API 31+ 加 RenderEffect 模糊（安全，无折射）。 */
     private void applyNavGlass() {
         if (bottomNav == null) return;
-        bottomNav.setBackgroundResource(BridgePrefs.glassNav(this)
-                ? R.drawable.nav_glass : R.drawable.nav_plain);
+        int level = BridgePrefs.glassLevel(this);
+        if (level <= 0) {
+            bottomNav.setBackgroundResource(R.drawable.nav_plain);
+            bottomNav.setRenderEffect(null);
+        } else {
+            bottomNav.setBackgroundResource(level >= 2
+                    ? R.drawable.nav_glass_enhanced : R.drawable.nav_glass_standard);
+            // API 31+：对导航栏自身做模糊（安全——只是模糊，不涉及会闪退的 RuntimeShader 折射）
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                try {
+                    android.graphics.RenderEffect blur = android.graphics.RenderEffect
+                            .createBlurEffect(18f, 18f, android.graphics.Shader.TileMode.CLAMP);
+                    bottomNav.setRenderEffect(blur);
+                } catch (Throwable ignored) { }
+            } else {
+                bottomNav.setRenderEffect(null);
+            }
+        }
     }
 
     private void setupNavIndicator() {
