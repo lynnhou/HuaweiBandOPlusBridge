@@ -387,14 +387,14 @@ public final class BridgePrefs {
         return prefs(context).getBoolean("nightGuard", false);
     }
 
-    /* ── 液态玻璃导航栏开关 ─────────────────────────────────────────── */
+    /* ── 液态玻璃导航栏档位（0=关闭 1=标准 2=增强） ─────────────────── */
 
-    /** 底部导航栏「液态玻璃」效果开关；关闭时回退到纯色半透明条。 */
-    public static void setGlassNav(Context context, boolean enabled) {
-        prefs(context).edit().putBoolean("glassNav", enabled).apply();
+    /** 底部导航栏液态玻璃档位；0=关闭(纯色) 1=标准(多层仿玻璃) 2=增强(更强高光+模糊)。 */
+    public static void setGlassLevel(Context context, int level) {
+        prefs(context).edit().putInt("glassLevel", level).apply();
     }
-    public static boolean glassNav(Context context) {
-        return prefs(context).getBoolean("glassNav", true);
+    public static int glassLevel(Context context) {
+        return prefs(context).getInt("glassLevel", 2);
     }
 
     /** 版本检测主动通知开关（默认开）。 */
