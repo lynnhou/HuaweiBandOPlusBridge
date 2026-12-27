@@ -170,6 +170,7 @@ public class MainActivity extends AppCompatActivity {
     private float collapseProgress = -1f;
     private boolean navHidden;
     private int navTabWidth;
+    private boolean touchDragging;
     /** 1.3.1: allow exactly one direct wxp:// transfer attempt per visit to the donate page. */
     private boolean wechatDirectTried;
     /** One night-guard re-arm per process lifetime (onResume). */
@@ -1102,35 +1103,76 @@ private void applyHealth(int which, boolean enabled) {
         findViewById(R.id.btn_save_alipay).setOnClickListener(v ->
                 saveDonateQr("donate_alipay.png", getString(R.string.donate_alipay_title)));
 
-        tabHome.setOnClickListener(v -> selectPage(PAGE_HOME, true));
-        tabConnect.setOnClickListener(v -> selectPage(PAGE_CONNECT, true));
-        tabData.setOnClickListener(v -> selectPage(PAGE_DATA, true));
-        tabSettings.setOnClickListener(v -> selectPage(PAGE_SETTINGS, true));
-
+        setupNavTouchFollow();
         selectPage(PAGE_HOME, false);
     }
 
-    /** 液态玻璃导航栏：按档位选 drawable + API 31+ 加 RenderEffect 模糊（安全，无折射）。 */
+    /** 液态玻璃导航栏：按档位选 drawable（多层仿玻璃已有足够质感，不再加 RenderEffect——会把文字也模糊）。 */
     private void applyNavGlass() {
         if (bottomNav == null) return;
         int level = BridgePrefs.glassLevel(this);
         if (level <= 0) {
             bottomNav.setBackgroundResource(R.drawable.nav_plain);
-            bottomNav.setRenderEffect(null);
         } else {
             bottomNav.setBackgroundResource(level >= 2
                     ? R.drawable.nav_glass_enhanced : R.drawable.nav_glass_standard);
-            // API 31+：对导航栏自身做模糊（安全——只是模糊，不涉及会闪退的 RuntimeShader 折射）
-            if (android.os.Build.VERSION.SDK_INT >= 31) {
-                try {
-                    android.graphics.RenderEffect blur = android.graphics.RenderEffect
-                            .createBlurEffect(18f, 18f, android.graphics.Shader.TileMode.CLAMP);
-                    bottomNav.setRenderEffect(blur);
-                } catch (Throwable ignored) { }
-            } else {
-                bottomNav.setRenderEffect(null);
-            }
         }
+        bottomNav.setRenderEffect(null);
+    }
+
+    /** 触摸跟手：手指在导航栏拖动时指示器实时跟随，松手吸附到最近标签并切换页面。 */
+    private void setupNavTouchFollow() {
+        View tabs = findViewById(R.id.tabs);
+        if (tabs == null) return;
+        tabs.setOnTouchListener((v, event) -> {
+            if (navTabWidth <= 0) return false;
+            int action = event.getActionMasked();
+            float x = event.getX();
+            switch (action) {
+                case MotionEvent.ACTION_DOWN:
+                    navIndicator.animate().cancel();
+                    touchDragging = true;
+                    v.getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (!touchDragging) return false;
+                    float frac = Math.max(0f, Math.min(3f, x / navTabWidth));
+                    navIndicator.setTranslationX(frac * navTabWidth);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    if (!touchDragging) return false;
+                    touchDragging = false;
+                    v.getParent().requestDisallowInterceptTouchEvent(false);
+                    int tab = Math.round(navIndicator.getTranslationX() / navTabWidth);
+                    tab = Math.max(PAGE_HOME, Math.min(PAGE_SETTINGS, tab));
+                    selectPage(tab, false);
+                    wobbleTab(tab);
+                    return true;
+            }
+            return false;
+        });
+    }
+
+    /** 选中标签的液态玻璃晃动：scale 弹跳（0.92 → 1.0 → 1.04 → 1.0），模拟液滴落定。 */
+    private void wobbleTab(int page) {
+        View tab = tabForPage(page);
+        if (tab == null) return;
+        tab.animate().cancel();
+        tab.setScaleX(0.92f);
+        tab.setScaleY(0.92f);
+        tab.animate().scaleX(1f).scaleY(1f).setDuration(180)
+                .setInterpolator(new android.view.animation.OvershootInterpolator(2.5f))
+                .start();
+    }
+
+    private View tabForPage(int page) {
+        return switch (page) {
+            case PAGE_HOME -> tabHome;
+            case PAGE_CONNECT -> tabConnect;
+            case PAGE_DATA -> tabData;
+            default -> tabSettings;
+        };
     }
 
     private void setupNavIndicator() {
