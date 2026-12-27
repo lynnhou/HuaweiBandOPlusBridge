@@ -171,6 +171,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean navHidden;
     private int navTabWidth;
     private boolean touchDragging;
+    private float touchStartX;
     /** 1.3.1: allow exactly one direct wxp:// transfer attempt per visit to the donate page. */
     private boolean wechatDirectTried;
     /** One night-guard re-arm per process lifetime (onResume). */
@@ -1103,6 +1104,10 @@ private void applyHealth(int which, boolean enabled) {
         findViewById(R.id.btn_save_alipay).setOnClickListener(v ->
                 saveDonateQr("donate_alipay.png", getString(R.string.donate_alipay_title)));
 
+        tabHome.setOnClickListener(v -> selectPage(PAGE_HOME, true));
+        tabConnect.setOnClickListener(v -> selectPage(PAGE_CONNECT, true));
+        tabData.setOnClickListener(v -> selectPage(PAGE_DATA, true));
+        tabSettings.setOnClickListener(v -> selectPage(PAGE_SETTINGS, true));
         setupNavTouchFollow();
         selectPage(PAGE_HOME, false);
     }
@@ -1120,33 +1125,43 @@ private void applyHealth(int which, boolean enabled) {
         bottomNav.setRenderEffect(null);
     }
 
-    /** 触摸跟手：手指在导航栏拖动时指示器实时跟随，松手吸附到最近标签并切换页面。 */
+    /** 触摸跟手：手指在导航栏拖动时指示器实时跟随，松手吸附到最近标签并切换页面。
+     *  轻点（未拖动）时交给子标签的 click listener 处理，不拦截。 */
     private void setupNavTouchFollow() {
-        View tabs = findViewById(R.id.tabs);
-        if (tabs == null) return;
-        tabs.setOnTouchListener((v, event) -> {
+        if (bottomNav == null) return;
+        bottomNav.setOnTouchListener((v, event) -> {
             if (navTabWidth <= 0) return false;
             int action = event.getActionMasked();
             float x = event.getX();
             switch (action) {
                 case MotionEvent.ACTION_DOWN:
+                    touchStartX = x;
+                    touchDragging = false;
                     navIndicator.animate().cancel();
-                    touchDragging = true;
-                    v.getParent().requestDisallowInterceptTouchEvent(true);
-                    return true;
+                    return true;   // consume DOWN so we get MOVE/UP
                 case MotionEvent.ACTION_MOVE:
-                    if (!touchDragging) return false;
-                    float frac = Math.max(0f, Math.min(3f, x / navTabWidth));
-                    navIndicator.setTranslationX(frac * navTabWidth);
+                    if (Math.abs(x - touchStartX) > dp(8)) touchDragging = true;
+                    if (touchDragging) {
+                        v.getParent().requestDisallowInterceptTouchEvent(true);
+                        float frac = Math.max(0f, Math.min(3f, x / navTabWidth));
+                        navIndicator.setTranslationX(frac * navTabWidth);
+                    }
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
-                    if (!touchDragging) return false;
-                    touchDragging = false;
-                    v.getParent().requestDisallowInterceptTouchEvent(false);
-                    int tab = Math.round(navIndicator.getTranslationX() / navTabWidth);
+                    if (touchDragging) {
+                        touchDragging = false;
+                        v.getParent().requestDisallowInterceptTouchEvent(false);
+                        int tab = Math.round(navIndicator.getTranslationX() / navTabWidth);
+                        tab = Math.max(PAGE_HOME, Math.min(PAGE_SETTINGS, tab));
+                        selectPage(tab, false);
+                        wobbleTab(tab);
+                        return true;
+                    }
+                    // Tap (no drag): manually select the tab under the finger
+                    int tab = Math.round(x / navTabWidth);
                     tab = Math.max(PAGE_HOME, Math.min(PAGE_SETTINGS, tab));
-                    selectPage(tab, false);
+                    selectPage(tab, true);
                     wobbleTab(tab);
                     return true;
             }
@@ -1890,10 +1905,26 @@ private void applyHealth(int which, boolean enabled) {
         final String title;
         final String desc;
         final String chip;
+        final Runnable action;
         DiagRow(int state, int icon, String title, String desc, String chip) {
-            this.state = state; this.icon = icon;
-            this.title = title; this.desc = desc; this.chip = chip;
+            this(state, icon, title, desc, chip, null);
         }
+        DiagRow(int state, int icon, String title, String desc, String chip, Runnable action) {
+            this.state = state; this.icon = icon;
+            this.title = title; this.desc = desc; this.chip = chip; this.action = action;
+        }
+    }
+
+    /** 手动刷新天气：请求 OPPO 健康快照 + Open-Meteo 预报 + 通知手环重收。 */
+    private void refreshWeatherNow() {
+        HuaweiWeatherSource.requestRefresh(this);
+        HuaweiWeatherSource.refreshForecast(this);
+        SyncLog.append(this, "weather", "手动刷新天气已请求");
+        Toast.makeText(this, R.string.weather_refresh_triggered, Toast.LENGTH_SHORT).show();
+        new Thread(() -> {
+            try { Thread.sleep(3000); } catch (InterruptedException ignored) { }
+            runOnUiThread(this::renderDiagnostics);
+        }, "o2o-weather-refresh").start();
     }
 
     private void renderDiagnostics() {
@@ -1929,6 +1960,10 @@ private void applyHealth(int which, boolean enabled) {
             chip.setText(row.chip);
             chip.setBackgroundResource(chipBg);
             chip.setTextColor(getResources().getColor(chipFg));
+            if (row.action != null) {
+                item.setOnClickListener(v -> row.action.run());
+                item.setClickable(true);
+            }
             diagContainer.addView(item);
 
             if (i < rows.size() - 1) {
@@ -2038,7 +2073,8 @@ private void applyHealth(int which, boolean enabled) {
                 + getString(R.string.diag_forecast_detail, forecastInfo);
         rows.add(new DiagRow(weatherReady ? STATE_OK : STATE_WARN, R.drawable.ic_cloud,
                 getString(R.string.diag_forecast), forecastDesc,
-                weatherReady ? getString(R.string.diag_weather_ok) : chipText(STATE_WARN)));
+                weatherReady ? getString(R.string.diag_weather_ok) : chipText(STATE_WARN),
+                this::refreshWeatherNow));
 
         // Alarm mirroring: phone clock's next alarm and the band list we last wrote.
         String next = BridgePrefs.nextAlarm(this);
