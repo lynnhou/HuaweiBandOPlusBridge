@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Refined frosted "liquid glass" bottom-nav bar (light) — multi-layer approach
+     inspired by Sesame-F's fallback glass: three-stop gradient body + top highlight
+     band + bottom shadow band + inner/outer edge strokes. No RenderEffect refraction. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Layer 1: Glass body — three-stop vertical gradient (cool top → white center → cool bottom) -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="#F2F6FB"
+                android:centerColor="#FAFCFF"
+                android:endColor="#EDF2F8"
+                android:angle="270" />
+            <corners android:radius="30dp" />
+        </shape>
+    </item>
+    <!-- Layer 2: Top highlight band — white glow fading to transparent over top 55% -->
+    <item android:top="1dp" android:left="2dp" android:right="2dp" android:bottom="1dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="#66FFFFFF"
+                android:endColor="#00FFFFFF"
+                android:angle="90" />
+            <corners android:radius="29dp" />
+        </shape>
+    </item>
+    <!-- Layer 3: Bottom shadow band — dark fade from 45% to bottom -->
+    <item android:top="1dp" android:left="2dp" android:right="2dp" android:bottom="1dp">
+        <shape android:shape="rectangle">
+            <gradient
+                android:startColor="#00000000"
+                android:endColor="#0A000000"
+                android:angle="270" />
+            <corners android:radius="29dp" />
+        </shape>
+    </item>
+    <!-- Layer 4: Inner edge — white stroke at 1.2dp inset (the glass rim) -->
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <corners android:radius="28dp" />
+            <stroke android:width="1dp" android:color="#80FFFFFF" />
+        </shape>
+    </item>
+    <!-- Layer 5: Outer edge — three-stop gradient stroke (strong-weak-strong) -->
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@android:color/transparent" />
+            <corners android:radius="30dp" />
+            <stroke android:width="1dp" android:color="#33FFFFFF" />
+        </shape>
+    </item>
+</layer-list>
