@@ -172,6 +172,7 @@ public class MainActivity extends AppCompatActivity {
     private int navTabWidth;
     private boolean touchDragging;
     private float touchStartX;
+    private int lastWobbledTab = -1;
     /** 1.3.1: allow exactly one direct wxp:// transfer attempt per visit to the donate page. */
     private boolean wechatDirectTried;
     /** One night-guard re-arm per process lifetime (onResume). */
@@ -1125,45 +1126,42 @@ private void applyHealth(int which, boolean enabled) {
         bottomNav.setRenderEffect(null);
     }
 
-    /** 触摸跟手：手指在导航栏拖动时指示器实时跟随，松手吸附到最近标签并切换页面。 */
+    /** 触摸跟手：用透明覆盖 View（普通 View，OnTouchListener 正常触发；ViewGroup 不触发）。
+     *  手指拖动时指示器实时跟随，松手吸附到最近标签并切换页面；轻点直接选中。 */
     private void setupNavTouchFollow() {
-        if (bottomNav == null) return;
-        bottomNav.setOnTouchListener((v, event) -> {
+        View touch = findViewById(R.id.nav_touch);
+        if (touch == null || bottomNav == null) return;
+        touch.setOnTouchListener((v, event) -> {
             if (navTabWidth <= 0) return false;
             int action = event.getActionMasked();
+            // event.getX() is relative to nav_touch (= bottomNav content area, inside 5dp padding)
             float x = event.getX();
             switch (action) {
                 case MotionEvent.ACTION_DOWN:
                     touchStartX = x;
                     touchDragging = false;
                     navIndicator.animate().cancel();
-                    // 在 DOWN 时就阻止父容器拦截——否则第一次 MOVE 时父容器（ScrollView）
-                    // 会拦截事件用于滚动，后续 MOVE 不再到达导航栏，拖不动。
                     v.getParent().requestDisallowInterceptTouchEvent(true);
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     if (Math.abs(x - touchStartX) > dp(8)) touchDragging = true;
                     if (touchDragging) {
-                    float frac = Math.max(0f, Math.min(3f, x / navTabWidth));
-                    navIndicator.setTranslationX(frac * navTabWidth);
+                        float frac = Math.max(0f, Math.min(3f, x / navTabWidth));
+                        navIndicator.setTranslationX(frac * navTabWidth);
                     }
                     return true;
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     v.getParent().requestDisallowInterceptTouchEvent(false);
+                    int tab;
                     if (touchDragging) {
                         touchDragging = false;
-                        int tab = Math.round(navIndicator.getTranslationX() / navTabWidth);
-                        tab = Math.max(PAGE_HOME, Math.min(PAGE_SETTINGS, tab));
-                        selectPage(tab, false);
-                        wobbleTab(tab);
-                        return true;
+                        tab = Math.round(navIndicator.getTranslationX() / navTabWidth);
+                    } else {
+                        tab = Math.round(x / navTabWidth);
                     }
-                    // Tap (no drag): select the tab under the finger
-                    int tab = Math.round(x / navTabWidth);
                     tab = Math.max(PAGE_HOME, Math.min(PAGE_SETTINGS, tab));
                     selectPage(tab, true);
-                    wobbleTab(tab);
                     return true;
             }
             return false;
@@ -1278,10 +1276,12 @@ private void applyHealth(int which, boolean enabled) {
         headerBack.setVisibility(isSubPage(page) ? View.VISIBLE : View.GONE);
 
         int selected = mainTabFor(page);
+        boolean tabChanged = selected != lastWobbledTab;
         applyTab(tabHome, selected == PAGE_HOME);
         applyTab(tabConnect, selected == PAGE_CONNECT);
         applyTab(tabData, selected == PAGE_DATA);
         applyTab(tabSettings, selected == PAGE_SETTINGS);
+        if (tabChanged) { lastWobbledTab = selected; wobbleTab(selected); }
 
         rootScroll.scrollTo(0, 0);
         collapseProgress = -1f;          // force a fresh collapse measurement
