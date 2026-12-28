@@ -1174,13 +1174,16 @@ public final class BandSession {
             if (wxWanted || System.currentTimeMillis() - wxSentAt > 60 * 60000L) {
                 wxWanted = false;
                 JSONObject wx = null;
-                try { wx = hooks.weather(); } catch (Throwable ignored) { }
+                try { wx = hooks.weather(); } catch (Throwable t) {
+                    Probe.post("hwweather", "weather() threw: " + t.getClass().getSimpleName());
+                }
                 if (wx != null) {
                     WeatherSync ws = new WeatherSync(rr, di != null && xbit(di.expand, 0x2f), di != null && xbit(di.expand, 0xc0));
                     if (ws.send(wx)) wxSentAt = System.currentTimeMillis();
                 } else {
                     wxSentAt = System.currentTimeMillis() - 55 * 60000L;   // look again in 5 min
                     try { hooks.weatherNeeded(); } catch (Throwable ignored) { }
+                    Probe.post("hwweather", "weather() returned null — no data source available");
                 }
                 if (myGen != gen) return;
             }
