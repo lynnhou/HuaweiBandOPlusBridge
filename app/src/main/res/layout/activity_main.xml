@@ -1133,8 +1133,15 @@
             android:layout_width="match_parent"
             android:layout_height="60dp"
             android:background="@drawable/nav_glass"
-            android:elevation="12dp"
             android:padding="5dp">
+
+            <!-- Transparent touch overlay: a plain View (not ViewGroup) so OnTouchListener works. -->
+            <View
+                android:id="@+id/nav_touch"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clickable="true"
+                android:focusable="true" />
 
             <!-- Water-flow indicator: slides continuously between the four tabs. -->
             <View
@@ -1155,9 +1162,7 @@
                     android:layout_height="match_parent"
                     android:layout_weight="1"
                     android:orientation="vertical"
-                    android:gravity="center"
-                    android:clickable="true"
-                    android:focusable="true">
+                    android:gravity="center">
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
