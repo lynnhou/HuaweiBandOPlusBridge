@@ -1,4 +1,4 @@
-# O2O · 华为穿戴 → OPPO 健康（1.4.5）
+# O2O · 华为穿戴 → OPPO 健康（1.4.6）
 
 > **O2O** = O 到 O 的桥接：一端 HarmonyOS 穿戴（华为手环 / 手表），一端 OPPO 健康。
 
@@ -67,6 +67,17 @@
 **连接**：开始连接手环、电池白名单、通知使用权、Root 增强、闹钟互联、互联开关、健康检测能力。
 
 ![连接页](docs/screenshot-connect.png)
+
+---
+
+<details>
+<summary><b>1.4.6 新增了什么</b>（点击展开）</summary>
+
+| 反馈 | 1.4.6 处理 |
+|---|---|
+| 天气不刷新（weather() returned null） | `HuaweiWeatherSource.read()` 加诊断日志，分别记录 OPPO 健康快照年龄 + Open-Meteo 缓存状态，精确定位哪个数据源断了 |
+
+</details>
 
 ---
 
@@ -538,6 +549,7 @@ GitHub Actions 先跑离线自测，再编译 release，校验 Xposed 元数据�
 
 ## 版本
 
+- **1.4.6** — 天气 read() 诊断日志（精确定位 OPPO 快照 vs Open-Meteo 缓存哪个断了）
 - **1.4.5** — 夜间血氧写入修复（三处校验关卡：单位/区间/complete 标记全放行）；血氧数据确认写入 OPPO
 - **1.4.4** — 夜间血氧写入修复（毫秒/秒单位 bug + `INVALID_MEASUREMENT_INTERVAL` 区间校验，两处根因）；液态玻璃导航栏增强（分层高光）+ 可开关
 - **1.4.3** — 入睡免打扰逻辑修复：只在仍在睡眠窗口内才开（醒来后同步不再 retroactively 开）；newestWake 取最新一晚自己的醒来时间
