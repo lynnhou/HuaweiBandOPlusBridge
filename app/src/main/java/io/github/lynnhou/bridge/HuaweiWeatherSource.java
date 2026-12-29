@@ -57,13 +57,17 @@ public final class HuaweiWeatherSource {
     public static JSONObject read(Context context) {
         JSONObject health = null;
         String city = "";
+        boolean healthAvailable = false;
+        long healthAge = Long.MAX_VALUE;
         try {
             Bundle response = context.getApplicationContext().getContentResolver()
                     .call(android.net.Uri.parse(URI), "getSnapshot", null, null);
             if (response != null) {
                 long updated = response.getLong("updatedAtMs", 0L);
                 String json = response.getString("snapshot", "");
-                if (updated > 0 && System.currentTimeMillis() - updated <= MAX_AGE_MS && !json.isEmpty()) {
+                healthAge = updated > 0 ? System.currentTimeMillis() - updated : Long.MAX_VALUE;
+                healthAvailable = updated > 0 && healthAge <= MAX_AGE_MS && !json.isEmpty();
+                if (healthAvailable) {
                     JSONObject raw = new JSONObject(json);
                     city = raw.optString("cityName", raw.optString("locationName", ""));
                     health = convert(raw);
@@ -78,6 +82,13 @@ public final class HuaweiWeatherSource {
             OpenMeteoWeather.prefetch(context, city);
         } catch (Throwable ignored) { }
         JSONObject forecast = OpenMeteoWeather.read(context);
+        long forecastAge = OpenMeteoWeather.updatedAt(context);
+
+        // Diagnostic: log exactly which source is dead so the next export pinpoints the gap.
+        io.github.lynnhou.bridge.SyncLog.append(context, "hwweather",
+                "read | health=" + (healthAvailable ? "ok(" + (healthAge / 3600000) + "h ago)" : "dead(" + (healthAge == Long.MAX_VALUE ? "no snapshot" : (healthAge / 3600000) + "h stale") + ")")
+                        + " forecast=" + (forecast != null ? "ok(" + (forecastAge > 0 ? (forecastAge / 3600000) + "h ago" : "fresh") + ")" : "null")
+                        + " city=" + (city.isEmpty() ? "(empty)" : city));
 
         if (health == null) {
             // Health cloud unavailable / expired: the built-in forecast still gives the band
